@@ -244,7 +244,7 @@ function bind() {
   const doConfirm = $("#doConfirm"); if (doConfirm) doConfirm.onclick = async () => {
     doConfirm.disabled = true; doConfirm.textContent = "送信しています…";
     try {
-      const r = await post({ action: "confirm", c: C, k: K, store: st.store, menu: st.menu, date: st.date, time: st.time });
+      const r = await post({ action: "confirm", code: C, k: K, store: st.store, menu: st.menu, date: st.date, time: st.time });
       if (r.ok) { st.result = r; st.view = "done"; render(); scrollTo({ top: 0 }); }
       else { st.error = r.error || "確定できませんでした"; render(); }
     } catch (e) { st.error = "通信に失敗しました。電波の良いところで、もう一度お試しください。"; render(); }
@@ -253,7 +253,7 @@ function bind() {
     toCancel.outerHTML = '<div class="warn" style="margin-top:22px">本当に取り消しますか？カレンダーからも消えます（お客様への自動のお知らせはありません）。<button class="btn sub" id="doCancel" style="margin-top:10px">取り消す</button></div>';
     $("#doCancel").onclick = async () => {
       const btn = $("#doCancel"); btn.disabled = true; btn.textContent = "取り消しています…";
-      try { const r = await post({ action: "cancel", c: C, k: K }); if (r.ok) { st.view = "canceled"; render(); } else { st.error = r.error || "取り消せませんでした"; render(); } }
+      try { const r = await post({ action: "cancel", code: C, k: K }); if (r.ok) { st.view = "canceled"; render(); } else { st.error = r.error || "取り消せませんでした"; render(); } }
       catch (e) { st.error = "通信に失敗しました"; render(); }
     };
   };
@@ -262,7 +262,7 @@ function bind() {
 async function loadDay() {
   st.day = null; st.dayErr = ""; render();
   if (!st.date) return;
-  try { const r = await get({ action: "day", c: C, k: K, date: st.date }); if (!r.ok) throw new Error(r.error); if (r.date === st.date) st.day = r; }
+  try { const r = await get({ action: "day", code: C, k: K, date: st.date }); if (!r.ok) throw new Error(r.error); if (r.date === st.date) st.day = r; }
   catch (e) { st.dayErr = "この日の予定を読み込めませんでした。"; }
   render();
 }
@@ -270,7 +270,7 @@ async function loadDay() {
 (async () => {
   if (!C || !K) { $("#app").innerHTML = '<div class="alert">リンクが正しくありません。LINEの通知のリンクから開いてください。</div>'; return; }
   try {
-    const r = await get({ action: "req", c: C, k: K });
+    const r = await get({ action: "req", code: C, k: K });
     if (!r.ok) throw new Error(r.error);
     st.d = r;
     const b = r.booking;

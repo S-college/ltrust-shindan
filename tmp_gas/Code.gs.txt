@@ -104,8 +104,8 @@ function doGet(e) {
   let out;
   try {
     if (p.action === 'config') out = publicConfig_();
-    else if (p.action === 'req') out = adminView_(p.c, p.k);
-    else if (p.action === 'day') out = dayView_(p.c, p.k, p.date);
+    else if (p.action === 'req') out = adminView_(p.code, p.k);
+    else if (p.action === 'day') out = dayView_(p.code, p.k, p.date);
     else out = { ok: true };
   } catch (err) { out = { ok: false, error: String(err && err.message || err) }; alert_('予約ページ（読み込み：' + p.action + '）', err); }
   return json_(out);
@@ -380,7 +380,7 @@ function confirm_(b) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const r = auth_(b.c, b.k);
+    const r = auth_(b.code, b.k);
     if (r['状態'].indexOf('キャンセル') === 0) return { ok: false, error: 'この予約はキャンセル済みです' };
     const c = conf_();
     const store = b.store, menu = Number(b.menu), m = c.menus[menu], date = normDate_(b.date), time = String(b.time || '');
@@ -442,7 +442,7 @@ function guideText_(r, isChange) {
 }
 
 function adminCancel_(b) {
-  const r = auth_(b.c, b.k);
+  const r = auth_(b.code, b.k);
   if (r['状態'].indexOf('キャンセル') === 0) return { ok: false, error: 'すでにキャンセル済みです' };
   if (r['カレンダー予定ID']) { try { const ev = calOf_(r['店舗']).getEventById(r['カレンダー予定ID']); if (ev) ev.deleteEvent(); } catch (e) { console.error(e); } }
   setCell_(r._row, '状態', 'キャンセル（お店で取消）');
@@ -728,6 +728,12 @@ function testRequest() {
   const r = request_({ store: 'harue', menu: 1, visit: 'first', days: ['土', '日'], bands: ['早い時間', '夕方'], baby: true,
     dateWish: '（テスト）', name: 'テスト 花子', kana: 'てすと はなこ', tel: '09000000000', note: 'テストです', src: 'test' });
   console.log(JSON.stringify(r), confirmUrl_(r.code));
+}
+
+/** 日時が決まっていない仮予約の、確定用リンクを一覧で出す（通知を見失ったとき用） */
+function pendingLinks() {
+  rows_(SHEETS.bookings).filter(r => r['状態'] === ST_TEMP)
+    .forEach(r => console.log(r['予約番号'], r['お名前'], r['店舗'], confirmUrl_(r['予約番号'])));
 }
 
 /* ========== リッチメニュー ========== */
