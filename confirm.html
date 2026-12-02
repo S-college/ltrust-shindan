@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>予約の確定（スタッフ用）｜Ltrust</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+:root{--paper:#FBF7F3;--card:#FFFFFF;--ink:#2E2523;--ink-soft:#5A4C47;--line:#DFD0C2;--rose:#B0706C;--rose-deep:#8C4F4C;--rose-pale:#F6E7E4;--brass:#A9884F;--green:#06C755;
+--serif:"Shippori Mincho B1","Noto Serif JP","Yu Mincho",serif;--gothic:"Zen Kaku Gothic New","Yu Gothic","Hiragino Sans",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--gothic);-webkit-text-size-adjust:100%}
+.wrap{max-width:560px;margin:0 auto;padding:20px 16px 64px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+header .brand{font-family:var(--serif);font-weight:700;font-size:18px;color:var(--rose-deep)}
+header .brand small{display:block;font-family:var(--gothic);font-weight:500;font-size:11px;color:var(--ink-soft);letter-spacing:.08em}
+.steps{display:flex;gap:4px;margin:12px 0 18px}
+.steps i{flex:1;height:4px;border-radius:2px;background:var(--line)}
+.steps i.on{background:var(--rose-deep)}
+h1{font-family:var(--serif);font-size:23px;line-height:1.4;margin:6px 0 4px}
+.lead{color:var(--ink-soft);font-size:14px;line-height:1.7;margin:0 0 16px}
+.opt{display:block;width:100%;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 10px;font:inherit;color:inherit;cursor:pointer}
+.opt:hover{border-color:var(--rose)}
+.opt.sel{border-color:var(--rose-deep);background:var(--rose-pale)}
+.opt b{display:block;font-size:16px}
+.opt span{display:block;font-size:13px;color:var(--ink-soft);margin-top:3px;line-height:1.5}
+.opt .price{color:var(--rose-deep);font-weight:700}
+.opt s{color:var(--ink-soft);font-weight:400;margin-right:4px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dates{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.date{border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:8px 4px;text-align:center;font:inherit;color:inherit;cursor:pointer;line-height:1.3}
+.date small{display:block;font-size:11px;color:var(--ink-soft)}
+.date em{display:block;font-style:normal;font-size:11px;color:var(--rose-deep);font-weight:700}
+.date[disabled]{opacity:.38;cursor:default}
+.date.sel{border-color:var(--rose-deep);background:var(--rose-pale)}
+.times{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 16px}
+.time{border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:10px 0;font:inherit;font-weight:700;color:inherit;cursor:pointer}
+.time.sel{border-color:var(--rose-deep);background:var(--rose-deep);color:#fff}
+.nav{display:flex;justify-content:space-between;align-items:center;margin:4px 0 12px;font-size:14px}
+.link{background:none;border:0;color:var(--rose-deep);font:inherit;font-weight:700;cursor:pointer;padding:6px 0}
+.link[disabled]{color:var(--line);cursor:default}
+label.f{display:block;font-size:14px;font-weight:700;margin:14px 0 6px}
+label.f em{font-style:normal;font-size:11px;color:#fff;background:var(--rose-deep);border-radius:3px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+label.f i{font-style:normal;font-weight:400;font-size:12px;color:var(--ink-soft);margin-left:6px}
+input[type=text],input[type=tel],textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:16px;background:var(--card);color:var(--ink)}
+input:focus,textarea:focus{outline:none;border-color:var(--rose-deep)}
+textarea{min-height:84px;resize:vertical}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.6;margin:16px 0 4px}
+.check input{width:20px;height:20px;margin-top:2px;accent-color:var(--rose-deep)}
+.privacy{font-size:12px;color:var(--ink-soft);line-height:1.7;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px}
+.btn{display:block;width:100%;border:0;border-radius:999px;padding:16px;font:inherit;font-size:17px;font-weight:700;background:var(--rose-deep);color:#fff;cursor:pointer;margin-top:18px}
+.btn[disabled]{opacity:.45;cursor:default}
+.btn.green{background:var(--green)}
+.btn.sub{background:none;color:var(--rose-deep);border:1.5px solid var(--rose-deep)}
+.sum{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 16px}
+.sum div{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.5}
+.sum div:last-child{border-bottom:0}
+.sum dt{flex:0 0 6em;color:var(--ink-soft);font-size:13px;padding-top:2px}
+.sum dd{margin:0;font-weight:500}
+.code{font-family:var(--serif);font-size:30px;font-weight:700;color:var(--rose-deep);letter-spacing:.06em;text-align:center;margin:6px 0 2px}
+.note{font-size:13px;color:var(--ink-soft);line-height:1.7}
+.alert{background:#FBEBEB;border:1px solid #E7B6AF;color:#7A2E2A;border-radius:10px;padding:12px;font-size:14px;line-height:1.6;margin:8px 0}
+.loading{display:flex;align-items:center;gap:10px;color:var(--ink-soft);font-size:14px;padding:18px 0}
+.loading::before{content:"";width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--rose-deep);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.gift{background:var(--rose-pale);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.6;margin:0 0 16px}
+.gift b{color:var(--rose-deep)}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 6px}
+.chip{border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:12px 4px;text-align:center;font:inherit;font-weight:700;color:inherit;cursor:pointer;line-height:1.3}
+.chip small{display:block;font-size:11px;font-weight:400;color:var(--ink-soft);margin-top:2px}
+.chip.sel{border-color:var(--rose-deep);background:var(--rose-deep);color:#fff}
+.chip.sel small{color:#fff}
+.chip.wide{grid-column:1/-1}
+.bands{grid-template-columns:1fr 1fr}
+h2{font-size:15px;margin:18px 0 8px}
+h2 i{font-style:normal;font-weight:400;font-size:12px;color:var(--ink-soft);margin-left:6px}
+.steplist{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.7;margin:14px 0 0}
+.steplist b{color:var(--rose-deep)}
+footer{margin-top:28px;font-size:12px;color:var(--ink-soft);line-height:1.7}
+.hp{position:absolute;left:-9999px}
+</style>
+<style>
+select,input[type=date]{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:16px;background:var(--card);color:var(--ink);-webkit-appearance:none;appearance:none}
+.badge{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;margin-bottom:6px}
+.b-temp{background:#FFF3D6;color:#7A5300}.b-ok{background:#E3F4E8;color:#1E6B3A}.b-x{background:#EEE;color:#555}
+.endline{font-size:14px;margin:8px 0 0}
+.warn{background:#FFF3D6;border:1px solid #EBCB85;color:#6B4A00;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.6;margin:8px 0}
+.ev{display:flex;gap:10px;padding:8px 10px;border-radius:8px;font-size:13px;line-height:1.5;background:var(--card);border:1px solid var(--line);margin-bottom:6px}
+.ev b{flex:0 0 6.5em}
+.ev.hit{border-color:#D9534F;background:#FBEBEB}
+.ev.me{opacity:.55}
+.pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;line-height:1.7}
+.small{font-size:12px;color:var(--ink-soft)}
+.danger{background:none;border:0;color:#9A3B36;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:8px 0;margin-top:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><div class="brand">Ltrust<small>予約の確定（スタッフ用）</small></div><div class="note" id="code"></div></header>
+  <main id="app" aria-live="polite"><div class="loading">読み込んでいます…</div></main>
+  <footer>このページのリンクは、髙間さんのLINEに届いた通知だけに付いています。ほかの人には転送しないでください。</footer>
+</div>
+<script>
+const API = "https://script.google.com/macros/s/AKfycby3M4ox01J9ua9ffe8MPOcuB3S5kJB5EzIjjnZWJVoRrcs_XVX4nwsmE70FFRTNBntpVw/exec";
+const CIRC = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭";
+const SNAME = { fukui: "福井店", harue: "春江店" }, SKEY = { "福井店": "fukui", "春江店": "harue" };
+const WDJ = ["日","月","火","水","木","金","土"];
+const q = new URLSearchParams(location.search);
+const C = q.get("c") || "", K = q.get("k") || "";
+const st = { view: "form", d: null, store: "", menu: 0, date: "", time: "", day: null, dayErr: "", error: "", result: null, busy: false };
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const yen = n => Number(n).toLocaleString("ja-JP") + "円";
+const jp = ds => { const d = new Date(ds + "T12:00:00+09:00"); return (d.getMonth()+1) + "月" + d.getDate() + "日（" + WDJ[d.getDay()] + "）"; };
+const wdOf = ds => WDJ[new Date(ds + "T12:00:00+09:00").getDay()];
+const toMin = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+const toHM = n => String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+const menuOf = n => st.d.menus.find(m => m.no === n);
+async function get(p) { const r = await fetch(API + "?" + new URLSearchParams(p)); return r.json(); }
+async function post(b) { const r = await fetch(API, { method: "POST", body: JSON.stringify(b) }); return r.json(); }
+
+function endOf() { const m = menuOf(st.menu); return st.time && m ? toHM(toMin(st.time) + m.min) : ""; }
+
+function render() {
+  const b = st.d.booking;
+  $("#code").textContent = b["予約番号"];
+  $("#app").innerHTML = ({ form: viewForm, check: viewCheck, done: viewDone, canceled: viewCanceled })[st.view]();
+  bind();
+}
+
+function statusBadge(b) {
+  if (b["状態"] === "仮予約") return '<span class="badge b-temp">仮予約（日時はまだ）</span>';
+  if (b["状態"] === "予約済") return '<span class="badge b-ok">確定済み：' + esc(jp(b["日付"]) + " " + b["開始"] + "〜" + b["終了"] + " " + b["店舗"]) + '</span>';
+  return '<span class="badge b-x">' + esc(b["状態"]) + '</span>';
+}
+
+function customerCard(b) {
+  const rows = [
+    ["お名前", b["お名前"] + " 様" + (b["ふりがな"] ? "（" + b["ふりがな"] + "）" : "")],
+    ["電話", '<a href="tel:' + esc(b["電話"]) + '">' + esc(b["電話"]) + '</a>', true],
+    ["店舗", b["店舗"] + "／" + b["初回/2回目"]],
+    ["メニュー", (Number(b["番号"]) ? CIRC[Number(b["番号"]) - 1] + " " : "") + b["メニュー"] + "（" + yen(b["料金"]) + "）"],
+    ["ご希望", b["希望曜日"] + "／" + b["希望時間帯"]],
+    ...(b["日にちの希望"] ? [["日にち", b["日にちの希望"]]] : []),
+    ...(b["赤ちゃん連れ"] ? [["赤ちゃん連れ", "あり"]] : []),
+    ...(b["紹介者"] ? [["紹介者", b["紹介者"]]] : []),
+    ...(b["ご要望"] ? [["ご要望", b["ご要望"]]] : []),
+    ["LINE", b.line ? "つながっています（確定するとLINEで案内が届きます）" : "まだつながっていません（お客様が「予約確認 " + b["予約番号"] + "」を送るとつながります）"],
+    ["受付", b["受付日時"]]
+  ];
+  return '<dl class="sum">' + rows.map(([k, v, raw]) => '<div><dt>' + k + '</dt><dd>' + (raw ? v : esc(v)) + '</dd></div>').join("") + '</dl>';
+}
+
+function timeOptions() {
+  let o = '<option value="">開始時刻を選ぶ</option>';
+  for (let t = 8 * 60; t <= 21 * 60 + 30; t += 15) { const v = toHM(t); o += '<option value="' + v + '"' + (st.time === v ? " selected" : "") + '>' + v + '</option>'; }
+  return o;
+}
+
+function dayBlock() {
+  if (!st.date) return "";
+  if (st.dayErr) return '<p class="small">' + esc(st.dayErr) + '</p>';
+  if (!st.day) return '<div class="loading">この日の予定を確認しています…</div>';
+  const b = st.d.booking, m = menuOf(st.menu);
+  const s = st.time ? toMin(st.time) : -1, e = st.time && m ? s + m.min : -1;
+  let h = '<h2>' + esc(jp(st.date)) + ' のカレンダーの予定</h2>';
+  if (st.day.holiday.length) h += '<div class="warn">休業日に登録されています（' + esc(st.day.holiday.join("・")) + '）</div>';
+  if (!st.day.events.length) return h + '<p class="small">予約用カレンダーに予定はありません。タイムツリーの予定もあわせてご確認ください。</p>';
+  h += st.day.events.map(ev => {
+    const me = ev.id === b.evId;
+    const hit = !me && s >= 0 && (ev.allDay || (s < toMin(ev.end) && e > toMin(ev.start)));
+    return '<div class="ev ' + (hit ? "hit" : "") + (me ? " me" : "") + '"><b>' + (ev.allDay ? "終日" : esc(ev.start + "〜" + ev.end)) + '</b><span>' + esc(ev.where) + '　' + esc(ev.title) + (me ? "（この予約）" : "") + (hit ? "<br><strong>時間が重なっています</strong>" : "") + '</span></div>';
+  }).join("");
+  return h + '<p class="small">タイムツリーの予定は、ここには出ません。</p>';
+}
+
+function viewForm() {
+  const b = st.d.booking, isOk = b["状態"] === "予約済", closed = b["状態"].indexOf("キャンセル") === 0;
+  let h = statusBadge(b) + '<h1>' + (isOk ? "日時を変更する" : "日時を決めて確定する") + '</h1>' + customerCard(b);
+  if (closed) return h + '<p class="note" style="margin-top:14px">この予約はキャンセルになっています。</p>';
+  if (st.error) h += '<div class="alert">' + esc(st.error) + '</div>';
+  h += '<h2>店舗</h2><div class="row2">' + ["fukui", "harue"].map(s => '<button class="opt ' + (st.store === s ? "sel" : "") + '" data-store="' + s + '"><b>' + SNAME[s] + '</b></button>').join("") + '</div>';
+  h += '<label class="f" for="menu">メニュー</label><select id="menu">' + st.d.menus.map(m => '<option value="' + m.no + '"' + (m.no === st.menu ? " selected" : "") + '>' + CIRC[m.no - 1] + ' ' + esc(m.name) + '（' + m.min + '分）</option>').join("") + '</select>';
+  h += '<label class="f" for="date">日付</label><input type="date" id="date" min="' + st.d.today + '" value="' + esc(st.date) + '">';
+  if (st.date) {
+    const close = (st.d.close[st.store] || {})[wdOf(st.date)];
+    if (!close) h += '<div class="warn">' + SNAME[st.store] + 'は' + wdOf(st.date) + '曜日の営業時間が設定されていません。日付と店舗をご確認ください。</div>';
+  }
+  h += '<label class="f" for="time">開始時刻</label><select id="time">' + timeOptions() + '</select>';
+  const end = endOf();
+  if (end) {
+    const close = st.date && (st.d.close[st.store] || {})[wdOf(st.date)];
+    h += '<p class="endline">終了：<b>' + end + '</b>（' + menuOf(st.menu).min + '分）</p>';
+    if (close && end > close) h += '<div class="warn">終了が' + close + 'を過ぎます。夜間のご予約なら、このままで大丈夫です。</div>';
+  }
+  h += dayBlock();
+  const ready = st.store && st.menu && st.date && st.time;
+  h += '<button class="btn" id="toCheck" ' + (ready ? "" : "disabled") + '>' + (isOk ? "変更内容を確認する" : "確定内容を確認する") + '</button>';
+  h += '<button class="danger" id="toCancel">この' + (isOk ? "予約" : "仮予約") + 'を取り消す</button>';
+  return h;
+}
+
+function viewCheck() {
+  const b = st.d.booking, m = menuOf(st.menu), isOk = b["状態"] === "予約済";
+  return '<h1>' + (isOk ? "この内容に変更しますか？" : "この内容で確定しますか？") + '</h1>' + (st.error ? '<div class="alert">' + esc(st.error) + '</div>' : '') +
+    '<dl class="sum">' + [["お名前", b["お名前"] + " 様"], ["日時", jp(st.date) + " " + st.time + "〜" + endOf()], ["店舗", SNAME[st.store]], ["メニュー", CIRC[m.no - 1] + " " + m.name + "（" + m.min + "分）"]]
+      .map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join("") + '</dl>' +
+    '<p class="note" style="margin-top:12px">' + (b.line ? "押すと、お客様のLINEに" + (isOk ? "変更のお知らせ" : "確定のご案内（日時・地図・服装のお願い）") + "が届き、Googleカレンダーに入ります。" :
+      "お客様のLINEがまだつながっていないため、LINEの案内は届きません。Googleカレンダーには入ります。案内の文はこのあと表示するので、コピーしてお送りください。") + '</p>' +
+    '<button class="btn" id="doConfirm">' + (isOk ? "変更する" : "確定する") + '</button><button class="btn sub" id="back">戻る</button>';
+}
+
+function viewDone() {
+  const r = st.result;
+  let h = '<span class="badge b-ok">' + (r.change ? "変更しました" : "確定しました") + '</span><h1>' + esc(r.summary) + '</h1>';
+  if (r.sent === "sent") h += '<p class="lead">お客様のLINEに、下の案内を送りました。Googleカレンダーにも入っています。</p>';
+  else if (r.sent === "nolink") h += '<div class="warn">お客様のLINEがまだつながっていないため、案内は送っていません。下の文をコピーして、トークやSMSでお送りください。</div>';
+  else h += '<div class="alert">LINEの送信に失敗しました。下の文をコピーしてお送りください。（河端にもお知らせください）</div>';
+  h += '<div class="pre" id="msg">' + esc(r.message) + '</div>';
+  if (r.sent !== "sent") h += '<button class="btn sub" id="copy">案内の文をコピー</button>';
+  h += '<div class="steplist" style="margin-top:16px"><b>このあと自動で届くもの</b><br>・前日の夕方：リマインド（地図・服装のお願い入り）<br>・施術の2時間後ごろ：お礼と口コミのお願い<br>' +
+    '<span class="small">日時を変える時は、もう一度このリンクを開いてください。</span></div>';
+  return h;
+}
+
+function viewCanceled() {
+  return '<span class="badge b-x">取り消しました</span><h1>' + esc(st.d.booking["お名前"]) + ' 様の予約を取り消しました</h1>' +
+    '<p class="lead">カレンダーからも消しました。お客様へのお知らせは送っていないので、必要ならトークでお伝えください。</p>';
+}
+
+function bind() {
+  document.querySelectorAll("[data-store]").forEach(x => x.onclick = () => { st.store = x.dataset.store; render(); });
+  const menu = $("#menu"); if (menu) menu.onchange = () => { st.menu = Number(menu.value); render(); };
+  const date = $("#date"); if (date) date.onchange = () => { st.date = date.value; loadDay(); };
+  const time = $("#time"); if (time) time.onchange = () => { st.time = time.value; render(); };
+  const toCheck = $("#toCheck"); if (toCheck) toCheck.onclick = () => { st.error = ""; st.view = "check"; render(); scrollTo({ top: 0 }); };
+  const back = $("#back"); if (back) back.onclick = () => { st.view = "form"; render(); };
+  const copy = $("#copy"); if (copy) copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(st.result.message); copy.textContent = "コピーしました"; }
+    catch (e) { const r = document.createRange(); r.selectNodeContents($("#msg")); getSelection().removeAllRanges(); getSelection().addRange(r); copy.textContent = "文を選択しました。長押しでコピーしてください"; }
+  };
+  const doConfirm = $("#doConfirm"); if (doConfirm) doConfirm.onclick = async () => {
+    doConfirm.disabled = true; doConfirm.textContent = "送信しています…";
+    try {
+      const r = await post({ action: "confirm", c: C, k: K, store: st.store, menu: st.menu, date: st.date, time: st.time });
+      if (r.ok) { st.result = r; st.view = "done"; render(); scrollTo({ top: 0 }); }
+      else { st.error = r.error || "確定できませんでした"; render(); }
+    } catch (e) { st.error = "通信に失敗しました。電波の良いところで、もう一度お試しください。"; render(); }
+  };
+  const toCancel = $("#toCancel"); if (toCancel) toCancel.onclick = () => {
+    toCancel.outerHTML = '<div class="warn" style="margin-top:22px">本当に取り消しますか？カレンダーからも消えます（お客様への自動のお知らせはありません）。<button class="btn sub" id="doCancel" style="margin-top:10px">取り消す</button></div>';
+    $("#doCancel").onclick = async () => {
+      const btn = $("#doCancel"); btn.disabled = true; btn.textContent = "取り消しています…";
+      try { const r = await post({ action: "cancel", c: C, k: K }); if (r.ok) { st.view = "canceled"; render(); } else { st.error = r.error || "取り消せませんでした"; render(); } }
+      catch (e) { st.error = "通信に失敗しました"; render(); }
+    };
+  };
+}
+
+async function loadDay() {
+  st.day = null; st.dayErr = ""; render();
+  if (!st.date) return;
+  try { const r = await get({ action: "day", c: C, k: K, date: st.date }); if (!r.ok) throw new Error(r.error); if (r.date === st.date) st.day = r; }
+  catch (e) { st.dayErr = "この日の予定を読み込めませんでした。"; }
+  render();
+}
+
+(async () => {
+  if (!C || !K) { $("#app").innerHTML = '<div class="alert">リンクが正しくありません。LINEの通知のリンクから開いてください。</div>'; return; }
+  try {
+    const r = await get({ action: "req", c: C, k: K });
+    if (!r.ok) throw new Error(r.error);
+    st.d = r;
+    const b = r.booking;
+    st.store = SKEY[b["店舗"]] || "fukui";
+    st.menu = Number(b["番号"]) || (r.menus[0] && r.menus[0].no);
+    if (b["状態"] === "予約済") { st.date = b["日付"]; st.time = b["開始"]; }
+    render();
+    if (st.date) loadDay();
+  } catch (e) {
+    $("#app").innerHTML = '<div class="alert">' + esc(e.message === "リンクが正しくありません" || e.message === "予約が見つかりません" ? e.message + "。LINEの通知のリンクから開いてください。" : "読み込めませんでした。時間をおいてもう一度お試しください。") + '</div>';
+  }
+})();
+</script>
+</body>
+</html>

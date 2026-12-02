@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>ご予約｜美容カイロのお店 Ltrust</title>
+<title>仮予約｜美容カイロのお店 Ltrust</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
 <style>
@@ -67,6 +67,17 @@ textarea{min-height:84px;resize:vertical}
 @keyframes spin{to{transform:rotate(360deg)}}
 .gift{background:var(--rose-pale);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.6;margin:0 0 16px}
 .gift b{color:var(--rose-deep)}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 6px}
+.chip{border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:12px 4px;text-align:center;font:inherit;font-weight:700;color:inherit;cursor:pointer;line-height:1.3}
+.chip small{display:block;font-size:11px;font-weight:400;color:var(--ink-soft);margin-top:2px}
+.chip.sel{border-color:var(--rose-deep);background:var(--rose-deep);color:#fff}
+.chip.sel small{color:#fff}
+.chip.wide{grid-column:1/-1}
+.bands{grid-template-columns:1fr 1fr}
+h2{font-size:15px;margin:18px 0 8px}
+h2 i{font-style:normal;font-weight:400;font-size:12px;color:var(--ink-soft);margin-left:6px}
+.steplist{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.7;margin:14px 0 0}
+.steplist b{color:var(--rose-deep)}
 footer{margin-top:28px;font-size:12px;color:var(--ink-soft);line-height:1.7}
 .hp{position:absolute;left:-9999px}
 </style>
@@ -76,56 +87,49 @@ footer{margin-top:28px;font-size:12px;color:var(--ink-soft);line-height:1.7}
   <header><div class="brand">Ltrust<small>美容カイロのお店</small></div><div class="note" id="storeBadge"></div></header>
   <div class="steps" id="steps"></div>
   <main id="app" aria-live="polite"><div class="loading">読み込んでいます…</div></main>
-  <footer>※ 当店の施術は医療行為ではなく、病気の診断・治療を行うものではありません。<br>ご予約の変更・キャンセルは、LINEのトークでお知らせください。</footer>
+  <footer>※ 当店の施術は医療行為ではなく、病気の診断・治療を行うものではありません。<br>日時の変更・キャンセルは、LINEのトークでお知らせください。</footer>
 </div>
 <script>
 const API = "https://script.google.com/macros/s/AKfycby3M4ox01J9ua9ffe8MPOcuB3S5kJB5EzIjjnZWJVoRrcs_XVX4nwsmE70FFRTNBntpVw/exec";
 const LINE_ID = "@ufu3935c";
 const CIRC = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭";
-const STORE_DAYS = { fukui: "火・水・木", harue: "月・金・土・日" };
-const WDJ = ["日","月","火","水","木","金","土"];
+const SNAME = { fukui: "福井店", harue: "春江店" };
+const ANY_DAY = "どの曜日でも", ANY_BAND = "どの時間帯でも";
 const q = new URLSearchParams(location.search);
 const st = {
   step: 0, cfg: null,
   store: ["fukui","harue"].includes(q.get("store")) ? q.get("store") : "",
   visit: q.get("visit") === "repeat" ? "repeat" : (q.get("visit") === "first" ? "first" : ""),
   menu: Number(q.get("menu")) || 0,
-  from: null, avail: null, date: "", time: "",
+  days: [], bands: [], baby: false, dateWish: "",
   name: "", kana: "", tel: "", referrer: "", note: "", agree: false, src: q.get("src") || "line",
   result: null, error: ""
 };
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const yen = n => Number(n).toLocaleString("ja-JP") + "円";
-const ymd = d => d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
-const jp = ds => { const d = new Date(ds + "T12:00:00+09:00"); return (d.getMonth()+1) + "月" + d.getDate() + "日（" + WDJ[d.getDay()] + "）"; };
 const menuOf = n => st.cfg.menus.find(m => m.no === n);
 const priceOf = m => st.visit === "repeat" ? (m.regular || m.first) : (m.first || m.regular);
+const storeDays = () => (st.cfg.days[st.store] || []);
+const storeBands = () => st.cfg.bands.filter(b => b[st.store]);
 
-async function get(params) {
-  const r = await fetch(API + "?" + new URLSearchParams(params));
-  return r.json();
-}
-async function post(body) {
-  const r = await fetch(API, { method: "POST", body: JSON.stringify(body) });
-  return r.json();
-}
+async function get(params) { const r = await fetch(API + "?" + new URLSearchParams(params)); return r.json(); }
+async function post(body) { const r = await fetch(API, { method: "POST", body: JSON.stringify(body) }); return r.json(); }
 
-const STEPS = ["店舗", "メニュー", "日時", "お客様情報", "確認"];
+const STEPS = ["店舗", "メニュー", "ご希望", "お客様情報", "確認"];
 function render() {
   $("#steps").innerHTML = STEPS.map((_, i) => '<i class="' + (i <= st.step ? "on" : "") + '"></i>').join("");
-  $("#storeBadge").textContent = st.store ? ({fukui:"福井店",harue:"春江店"})[st.store] : "";
-  const v = [viewStore, viewMenu, viewDate, viewForm, viewConfirm, viewDone][st.step]();
-  $("#app").innerHTML = v;
+  $("#storeBadge").textContent = st.store ? SNAME[st.store] : "";
+  $("#app").innerHTML = [viewStore, viewMenu, viewWish, viewForm, viewConfirm, viewDone][st.step]();
   bind();
   window.scrollTo({ top: 0 });
 }
 function go(n) { st.step = n; st.error = ""; render(); }
 
 function viewStore() {
-  return '<h1>ご予約</h1><p class="lead">店舗と、はじめてかどうかを選んでください。</p>' +
+  return '<h1>仮予約</h1><p class="lead">ご希望の曜日と時間帯をお送りください。髙間から日時をご案内します。<br>まず、店舗と、はじめてかどうかを選んでください。</p>' +
     '<div class="gift">LINEからはじめてご予約の方に、<b>小顔調整（3,000円相当）</b>をプレゼントしています。</div>' +
-    ["fukui","harue"].map(s => '<button class="opt ' + (st.store===s?"sel":"") + '" data-store="' + s + '"><b>' + ({fukui:"福井店",harue:"春江店"})[s] + '</b><span>髙間がいる日：' + STORE_DAYS[s] + '</span></button>').join("") +
+    ["fukui","harue"].map(s => '<button class="opt ' + (st.store===s?"sel":"") + '" data-store="' + s + '"><b>' + SNAME[s] + '</b><span>髙間がいる日：' + (st.cfg.days[s] || []).join("・") + '</span></button>').join("") +
     '<div class="row2">' +
     [["first","はじめて"],["repeat","2回目以降"]].map(([k,l]) => '<button class="opt ' + (st.visit===k?"sel":"") + '" data-visit="' + k + '"><b>' + l + '</b><span>' + (k==="first"?"初回の価格で表示":"通常の価格で表示") + '</span></button>').join("") +
     '</div><button class="btn" id="next" ' + (st.store && st.visit ? "" : "disabled") + '>メニューを選ぶ</button>';
@@ -139,23 +143,19 @@ function viewMenu() {
     }).join("") +
     '<button class="btn sub" id="back">戻る</button>';
 }
-function viewDate() {
-  let h = '<h1>日時を選ぶ</h1><p class="lead">' + CIRC[st.menu-1] + ' ' + esc(menuOf(st.menu).name) + '（' + menuOf(st.menu).min + '分）／' + ({fukui:"福井店",harue:"春江店"})[st.store] + '</p>';
-  if (st.error) h += '<div class="alert">' + esc(st.error) + '</div>';
-  if (!st.avail) return h + '<div class="loading">空き状況を確認しています…</div>';
-  const days = Object.keys(st.avail);
-  const today = ymd(new Date());
-  h += '<div class="nav"><button class="link" id="prev" ' + (st.from <= today ? "disabled" : "") + '>← 前の2週間</button><button class="link" id="more">次の2週間 →</button></div>';
-  h += '<div class="dates">' + days.map(ds => {
-    const n = st.avail[ds].length, d = new Date(ds + "T12:00:00+09:00");
-    return '<button class="date ' + (st.date===ds?"sel":"") + '" data-date="' + ds + '" ' + (n ? "" : "disabled") + '><small>' + (d.getMonth()+1) + '/' + d.getDate() + '</small>' + WDJ[d.getDay()] + '<em>' + (n ? "空きあり" : "－") + '</em></button>';
-  }).join("") + '</div>';
-  if (!days.some(ds => st.avail[ds].length)) h += '<p class="note">この2週間は空きがありません。「次の2週間」をご覧ください。</p>';
-  if (st.date) {
-    h += '<p class="note" style="margin:4px 0 0"><b>' + jp(st.date) + '</b> の空き時間</p><div class="times">' +
-      st.avail[st.date].map(t => '<button class="time ' + (st.time===t?"sel":"") + '" data-time="' + t + '">' + t + '</button>').join("") + '</div>';
-  }
-  return h + '<button class="btn" id="next" ' + (st.date && st.time ? "" : "disabled") + '>この日時で進む</button><button class="btn sub" id="back">戻る</button>';
+function viewWish() {
+  const days = storeDays(), bands = storeBands();
+  return '<h1>ご希望の曜日と時間帯</h1><p class="lead">' + SNAME[st.store] + '／' + CIRC[st.menu-1] + ' ' + esc(menuOf(st.menu).name) + '（' + menuOf(st.menu).min + '分）<br>だいたいのご希望で大丈夫です。いくつ選んでもかまいません。</p>' +
+    (st.error ? '<div class="alert">' + esc(st.error) + '</div>' : '') +
+    '<h2>曜日<i>いくつでも</i></h2><div class="chips">' +
+    days.map(d => '<button class="chip ' + (st.days.includes(d)?"sel":"") + '" data-day="' + d + '">' + d + '</button>').join("") +
+    '<button class="chip wide ' + (st.days.includes(ANY_DAY)?"sel":"") + '" data-day="' + ANY_DAY + '">' + ANY_DAY + 'よい</button></div>' +
+    '<h2>時間帯<i>いくつでも</i></h2><div class="chips bands">' +
+    bands.map(b => '<button class="chip ' + (st.bands.includes(b.name)?"sel":"") + '" data-band="' + esc(b.name) + '">' + esc(b.name) + (b.hint ? '<small>' + esc(b.hint) + '</small>' : '') + '</button>').join("") +
+    '<button class="chip wide ' + (st.bands.includes(ANY_BAND)?"sel":"") + '" data-band="' + ANY_BAND + '">' + ANY_BAND + 'よい</button></div>' +
+    '<label class="f" for="dateWish">日にちのご希望<i>あれば（例：12月5日以降、第2週は不可）</i></label><input type="text" id="dateWish" value="' + esc(st.dateWish) + '">' +
+    '<label class="check"><input type="checkbox" id="baby" ' + (st.baby ? "checked" : "") + '><span>赤ちゃん連れで来店します</span></label>' +
+    '<button class="btn" id="next" ' + (st.days.length && st.bands.length ? "" : "disabled") + '>お客様情報の入力へ</button><button class="btn sub" id="back">戻る</button>';
 }
 function viewForm() {
   return '<h1>お客様情報</h1><p class="lead">ご予約の確認やご連絡に使います。</p>' +
@@ -171,38 +171,45 @@ function viewForm() {
 }
 function viewConfirm() {
   const m = menuOf(st.menu);
-  return '<h1>ご予約内容の確認</h1>' + (st.error ? '<div class="alert">' + esc(st.error) + '</div>' : '') +
+  return '<h1>仮予約の内容の確認</h1>' + (st.error ? '<div class="alert">' + esc(st.error) + '</div>' : '') +
     '<dl class="sum">' + [
-      ["店舗", ({fukui:"福井店",harue:"春江店"})[st.store]], ["日時", jp(st.date) + " " + st.time + "〜"],
-      ["メニュー", CIRC[m.no-1] + " " + m.name + "（" + m.min + "分）"], ["料金", (st.visit==="first"?"初回 ":"") + yen(priceOf(m))],
+      ["店舗", SNAME[st.store]], ["メニュー", CIRC[m.no-1] + " " + m.name + "（" + m.min + "分）"], ["料金", (st.visit==="first"?"初回 ":"") + yen(priceOf(m))],
+      ["ご希望の曜日", st.days.join("・")], ["ご希望の時間帯", st.bands.join("・")],
+      ...(st.dateWish ? [["日にち", st.dateWish]] : []), ...(st.baby ? [["赤ちゃん連れ", "あり"]] : []),
       ["お名前", st.name + (st.kana ? "（" + st.kana + "）" : "") + " 様"], ["電話番号", st.tel],
       ...(st.referrer ? [["紹介者", st.referrer]] : []), ...(st.note ? [["ご要望", st.note]] : [])
     ].map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join("") + '</dl>' +
-    '<button class="btn" id="book">この内容で予約する</button><button class="btn sub" id="back">戻る</button>';
+    '<p class="note" style="margin-top:12px">日時はまだ決まっていません。送信後、髙間からLINEで日時をご案内します。</p>' +
+    '<button class="btn" id="book">この内容で仮予約する</button><button class="btn sub" id="back">戻る</button>';
 }
 function viewDone() {
   const r = st.result;
-  const msg = encodeURIComponent("予約確認 " + r.code);
-  return '<h1>ご予約を受け付けました</h1><p class="note" style="text-align:center;margin:10px 0 0">予約番号</p><div class="code">' + esc(r.code) + '</div>' +
-    '<dl class="sum" style="margin-top:12px">' + [["店舗", r.store], ["日時", r.date + " " + r.time], ["メニュー", r.menu], ["料金", (r.visit==="初回"?"初回 ":"") + r.price]]
-      .map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join("") + '</dl>' +
-    '<a class="btn green" style="text-align:center;text-decoration:none" href="https://line.me/R/oaMessage/' + encodeURIComponent(LINE_ID) + '/?' + msg + '">LINEで予約確認を受け取る</a>' +
-    '<p class="note" style="margin-top:10px">ボタンを押すと、LINEに「予約確認 ' + esc(r.code) + '」と入った状態で開きます。そのまま送信すると、予約内容が届き、前日にお知らせが届くようになります。</p>';
+  const href = "https://line.me/R/oaMessage/" + encodeURIComponent(LINE_ID) + "/?" + encodeURIComponent("予約確認 " + r.code);
+  return '<h1>仮予約ありがとうございます</h1><p class="lead">髙間から日時をご案内します。</p>' +
+    '<p class="note" style="text-align:center;margin:6px 0 0">予約番号</p><div class="code">' + esc(r.code) + '</div>' +
+    '<div class="steplist"><b>最後にもうひとつだけ</b><br>下の緑のボタンを押すと、LINEに「予約確認 ' + esc(r.code) + '」と入った状態で開きます。<b>そのまま送信</b>してください。<br>髙間からのご案内や、前日のお知らせがLINEで届くようになります。</div>' +
+    '<a class="btn green" style="text-align:center;text-decoration:none" href="' + href + '">LINEで送信する</a>' +
+    '<dl class="sum" style="margin-top:16px">' + [["店舗", r.store], ["メニュー", r.menu], ["料金", (r.visit==="初回"?"初回 ":"") + r.price], ["ご希望", r.wish]]
+      .map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join("") + '</dl>';
 }
 
+function toggle(list, v, any) {
+  if (v === any) return list.includes(any) ? [] : [any];
+  const l = list.filter(x => x !== any);
+  return l.includes(v) ? l.filter(x => x !== v) : l.concat(v);
+}
+function keepWish() { const w = $("#dateWish"), b = $("#baby"); if (w) st.dateWish = w.value.trim(); if (b) st.baby = b.checked; }
 function bind() {
-  document.querySelectorAll("[data-store]").forEach(b => b.onclick = () => { st.store = b.dataset.store; st.avail = null; st.date = st.time = ""; render(); });
+  document.querySelectorAll("[data-store]").forEach(b => b.onclick = () => { if (st.store !== b.dataset.store) { st.days = []; st.bands = []; } st.store = b.dataset.store; render(); });
   document.querySelectorAll("[data-visit]").forEach(b => b.onclick = () => { st.visit = b.dataset.visit; render(); });
-  document.querySelectorAll("[data-menu]").forEach(b => b.onclick = () => { st.menu = Number(b.dataset.menu); st.avail = null; st.date = st.time = ""; go(2); loadAvail(); });
-  document.querySelectorAll("[data-date]").forEach(b => b.onclick = () => { st.date = b.dataset.date; st.time = ""; render(); });
-  document.querySelectorAll("[data-time]").forEach(b => b.onclick = () => { st.time = b.dataset.time; render(); });
-  const back = $("#back"); if (back) back.onclick = () => go(st.step - 1);
-  const more = $("#more"); if (more) more.onclick = () => { st.from = shift(st.from, 14); st.date = st.time = ""; loadAvail(); };
-  const prev = $("#prev"); if (prev) prev.onclick = () => { st.from = shift(st.from, -14); st.date = st.time = ""; loadAvail(); };
+  document.querySelectorAll("[data-menu]").forEach(b => b.onclick = () => { st.menu = Number(b.dataset.menu); go(2); });
+  document.querySelectorAll("[data-day]").forEach(b => b.onclick = () => { keepWish(); st.days = toggle(st.days, b.dataset.day, ANY_DAY); const y = scrollY; render(); scrollTo({ top: y }); });
+  document.querySelectorAll("[data-band]").forEach(b => b.onclick = () => { keepWish(); st.bands = toggle(st.bands, b.dataset.band, ANY_BAND); const y = scrollY; render(); scrollTo({ top: y }); });
+  const back = $("#back"); if (back) back.onclick = () => { keepWish(); go(st.step - 1); };
   const next = $("#next");
   if (next) next.onclick = () => {
-    if (st.step === 0) go(st.menu && menuOf(st.menu) ? 2 : 1), st.step === 2 && !st.avail && loadAvail();
-    else if (st.step === 2) go(3);
+    if (st.step === 0) go(st.menu && menuOf(st.menu) ? 2 : 1);
+    else if (st.step === 2) { keepWish(); go(3); }
     else if (st.step === 3) {
       ["name","kana","tel","referrer","note"].forEach(k => st[k] = $("#" + k).value.trim());
       st.agree = $("#agree").checked;
@@ -217,10 +224,10 @@ function bind() {
   if (book) book.onclick = async () => {
     book.disabled = true; book.textContent = "送信しています…";
     try {
-      const r = await post({ action: "book", store: st.store, menu: st.menu, date: st.date, time: st.time, visit: st.visit,
-        name: st.name, kana: st.kana, tel: st.tel, referrer: st.referrer, note: st.note, src: st.src, website: ($("#website")||{}).value || "" });
+      const r = await post({ action: "request", store: st.store, menu: st.menu, visit: st.visit, days: st.days, bands: st.bands,
+        baby: st.baby, dateWish: st.dateWish, name: st.name, kana: st.kana, tel: st.tel, referrer: st.referrer, note: st.note,
+        src: st.src, website: ($("#website")||{}).value || "" });
       if (r.ok) { st.result = r; go(5); }
-      else if (r.error === "taken") { st.time = ""; st.avail = null; st.step = 2; st.error = "申し訳ありません。選んだ時間がちょうど埋まりました。別の時間をお選びください。"; render(); loadAvail(); }
       else { st.error = r.error || "送信できませんでした。時間をおいてお試しください。"; render(); }
     } catch (e) { st.error = "通信に失敗しました。電波の良いところで、もう一度お試しください。"; render(); }
   };
@@ -230,28 +237,16 @@ function alertMsg(s) {
   if (!a) { a = document.createElement("div"); a.className = "alert"; $("#app").insertBefore(a, $("#app").children[2]); }
   a.textContent = s; a.scrollIntoView({ behavior: "smooth", block: "center" });
 }
-function shift(ds, n) { const d = new Date(ds + "T12:00:00+09:00"); d.setDate(d.getDate() + n); return ymd(d); }
-
-async function loadAvail() {
-  st.avail = null; render();
-  if (!st.from) st.from = ymd(new Date());
-  try {
-    const r = await get({ action: "avail", store: st.store, menu: st.menu, from: st.from, days: 14 });
-    if (!r.ok) throw new Error(r.error);
-    st.avail = r.dates;
-  } catch (e) { st.avail = {}; st.error = "空き状況を読み込めませんでした。時間をおいてお試しください。"; }
-  render();
-}
 
 (async () => {
   try {
     const r = await get({ action: "config" });
-    if (!r.ok) throw new Error(r.error);
+    if (!r.ok || !r.bands) throw new Error(r.error || "old");
     st.cfg = r;
     if (st.menu && !menuOf(st.menu)) st.menu = 0;
     render();
   } catch (e) {
-    $("#app").innerHTML = '<div class="alert">ただいま予約画面を読み込めません。お手数ですが、LINEのトークでご予約をお知らせください。</div>';
+    $("#app").innerHTML = '<div class="alert">ただいま予約画面を読み込めません。お手数ですが、LINEのトークでご希望の曜日と時間帯をお知らせください。</div>';
   }
 })();
 </script>

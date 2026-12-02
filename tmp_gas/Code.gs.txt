@@ -1,0 +1,778 @@
+/**
+ * Ltrust（エルトラスト）LINE公式アカウント　自動返信・リッチメニュー・仮予約
+ *
+ * 予約の流れ（v4）：
+ *   お客様が予約フォームで「仮予約」（希望の曜日・時間帯）→ 髙間さんのLINEに通知（確定用リンク付き）
+ *   → 髙間さんがお客様とトークで日時を決める → 確定用ページで店舗・日時を選んで「確定」
+ *   → お客様に案内（地図・服装）が自動で届き、Googleカレンダーに入る → 前日リマインド → 来店2時間後ごろ口コミのお願い
+ *
+ * スクリプトプロパティ：
+ *   DATA_URL                     line_data.json の公開URL
+ *   CHANNEL_ID / CHANNEL_SECRET  公式アカウント管理画面［設定］→［Messaging API］の値
+ *   LINE_ID / DIAG_URL / BOOKING_URL / CONFIRM_URL / PHOTO_URL / MAP_FUKUI / MAP_HARUE / REVIEW_FUKUI / REVIEW_HARUE
+ *   IMG_FUKUI / IMG_HARUE        リッチメニュー画像のURL
+ *   TEST_MODE                    "off" にするまではテストモード（TEST_USER_IDS の人にだけ返信・送信）
+ *   TEST_USER_IDS                テストする人のユーザーID（カンマ区切り）。LINEで「#myid」と送ると返ってくる
+ *   SHEET_ID / CAL_FUKUI / CAL_HARUE / ADMIN_SECRET   自動で入る
+ *
+ * 関数：
+ *   setupBooking()   予約管理シートと店舗カレンダーを作り、毎時の処理を登録する（最初に1回）
+ *   upgradeV4()      既存のシートを仮予約の形に合わせる（v4に上げるとき1回）
+ *   setupRichMenus() リッチメニューを作る／goLive() 全員に切り替え／rollback() 元に戻す
+ *   refreshData()    line_data.json を読み直す／testRoute() 判定の確認
+ */
+
+const TZ = 'Asia/Tokyo';
+const STORES = { fukui: '福井店', harue: '春江店' };
+const WD = ['', '月', '火', '水', '木', '金', '土', '日'];
+const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭';
+
+function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
+function setProp_(k, v) { PropertiesService.getScriptProperties().setProperty(k, v); }
+
+/* ========== LINE の共通処理 ========== */
+
+function data_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('line_data');
+  if (hit) return JSON.parse(hit);
+  const res = UrlFetchApp.fetch(prop_('DATA_URL') + '?t=' + Date.now(), { muteHttpExceptions: true });
+  if (res.getResponseCode() >= 300) throw new Error('DATA_URL を読めません: ' + res.getResponseCode());
+  const txt = res.getContentText();
+  try { cache.put('line_data', txt, 6 * 3600); } catch (e) {}
+  return JSON.parse(txt);
+}
+function refreshData() { CacheService.getScriptCache().remove('line_data'); console.log(Object.keys(data_().messages)); }
+
+function token_() {
+  const fixed = prop_('CHANNEL_ACCESS_TOKEN');
+  if (fixed) return fixed;
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('line_token');
+  if (hit) return hit;
+  const res = UrlFetchApp.fetch('https://api.line.me/oauth2/v3/token', {
+    method: 'post',
+    payload: { grant_type: 'client_credentials', client_id: prop_('CHANNEL_ID'), client_secret: prop_('CHANNEL_SECRET') },
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() >= 300) throw new Error('トークンの発行に失敗: ' + res.getContentText());
+  const tk = JSON.parse(res.getContentText()).access_token;
+  cache.put('line_token', tk, 13 * 60);
+  return tk;
+}
+
+function fill_(obj) {
+  return JSON.parse(JSON.stringify(obj).replace(/\{\{([A-Z_]+)\}\}/g, (_, k) => prop_(k)));
+}
+
+function api_(path, payload, method) {
+  const res = UrlFetchApp.fetch('https://api.line.me' + path, {
+    method: method || 'post', contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + token_() },
+    payload: payload ? JSON.stringify(payload) : undefined, muteHttpExceptions: true
+  });
+  const code = res.getResponseCode();
+  if (code >= 300) console.error(path, code, res.getContentText());
+  return { code: code, body: res.getContentText() };
+}
+function reply_(token, messages) { return api_('/v2/bot/message/reply', { replyToken: token, messages: messages }); }
+function push_(to, messages) { return api_('/v2/bot/message/push', { to: to, messages: messages }); }
+function text_(s) { return { type: 'text', text: s }; }
+
+/** テストモード中は、テストする人にしかお客様向けの送信をしない */
+function canPush_(uid) { return !!uid && (!testMode_() || testers_().indexOf(uid) >= 0); }
+
+/** 不具合を河端さんのLINEに知らせる（同じ場所は30分に1回まで） */
+function alert_(where, err) {
+  try {
+    console.error(where, err);
+    const cache = CacheService.getScriptCache(), key = 'alert_' + where;
+    if (cache.get(key)) return;
+    cache.put(key, '1', 1800);
+    const to = prop_('ALERT_USER_ID') || testers_()[0];
+    if (to) push_(to, [text_('【Ltrust LINE 不具合のお知らせ】\n場所：' + where + '\n内容：' + String(err && err.message || err).slice(0, 300))]);
+  } catch (e) { console.error(e); }
+}
+
+function testers_() { return prop_('TEST_USER_IDS').split(',').map(x => x.trim()).filter(Boolean); }
+function testMode_() { return prop_('TEST_MODE').toLowerCase() !== 'off'; }
+
+/* ========== 受け口 ========== */
+
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  let out;
+  try {
+    if (p.action === 'config') out = publicConfig_();
+    else if (p.action === 'req') out = adminView_(p.c, p.k);
+    else if (p.action === 'day') out = dayView_(p.c, p.k, p.date);
+    else out = { ok: true };
+  } catch (err) { out = { ok: false, error: String(err && err.message || err) }; alert_('予約ページ（読み込み：' + p.action + '）', err); }
+  return json_(out);
+}
+
+function doPost(e) {
+  const body = JSON.parse((e.postData && e.postData.contents) || '{}');
+  if (body.events) {
+    body.events.forEach(ev => { try { handle_(ev); } catch (err) { alert_('LINEの返信', err); } });
+    return ContentService.createTextOutput('ok');
+  }
+  let out;
+  try {
+    if (body.action === 'request') out = request_(body);
+    else if (body.action === 'confirm') out = confirm_(body);
+    else if (body.action === 'cancel') out = adminCancel_(body);
+    else out = { ok: false, error: 'unknown action' };
+  } catch (err) { out = { ok: false, error: '送信できませんでした。時間をおいてお試しください。' }; alert_('予約ページ（' + body.action + '）', err); }
+  return json_(out);
+}
+
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* ========== LINE メッセージの判定 ========== */
+
+function handle_(ev) {
+  if (ev.type !== 'message' || ev.message.type !== 'text') return;
+  const text = ev.message.text.trim();
+  const userId = (ev.source && ev.source.userId) || '';
+  if (text === '#myid') { reply_(ev.replyToken, [text_(userId)]); return; }
+  if (testMode_() && testers_().indexOf(userId) < 0) return;
+
+  const t = text.replace(/[Ａ-Ｚａ-ｚ０-９－]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s/g, '').toUpperCase();
+  let m;
+  if ((m = t.match(/^(?:予約確認|仮予約)(R-?[A-Z0-9]{4})$/))) { reply_(ev.replyToken, [text_(linkBooking_(normCode_(m[1]), userId))]); return; }
+  if (t === '予約確認' || t === '予約の確認') { reply_(ev.replyToken, [text_(myBookings_(userId))]); return; }
+  if ((m = t.match(/^キャンセル(R-?[A-Z0-9]{4})$/))) { reply_(ev.replyToken, [text_(cancelByUser_(normCode_(m[1]), userId))]); return; }
+
+  const key = route_(text);
+  if (!key) return;
+  reply_(ev.replyToken, fill_(data_().messages[key]));
+}
+
+function normCode_(c) { c = c.replace('-', ''); return 'R-' + c.slice(1); }
+
+function route_(text) {
+  const t = text.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s/g, '');
+  const m = t.match(/^(?:診断|タイプ|TYPE|type)?(\d{1,2})$/);
+  if (m) { const n = Number(m[1]); return (n >= 1 && n <= 14) ? String(n) : 'fallback_help'; }
+  if (t === 'お友達紹介' || t === 'お友だち紹介' || t === '紹介') return 'referral';
+  if (/^診断/.test(t)) return 'fallback_help';
+  return null;
+}
+
+function testRoute() {
+  ['診断8', '８', 'タイプ14', '15', 'お友達紹介', 'こんにちは'].forEach(t => console.log(t, '→', route_(t)));
+}
+
+/* ========== 予約管理シート ========== */
+
+const SHEETS = {
+  settings: '設定', hours: '営業時間', holidays: '休業日', menus: 'メニュー', bookings: '予約', bands: '時間帯'
+};
+const BOOK_COLS = ['予約番号', '受付日時', '状態', '店舗', '日付', '開始', '終了', '番号', 'メニュー', '初回/2回目', '料金',
+  'お名前', 'ふりがな', '電話', '紹介者', 'ご要望', 'LINEユーザーID', 'カレンダー予定ID', '出どころ', 'リマインド', 'フォロー',
+  '希望曜日', '希望時間帯', '赤ちゃん連れ', '日にちの希望', '確定日時', '口コミ'];
+const ST_TEMP = '仮予約', ST_OK = '予約済';
+
+function ss_() { return SpreadsheetApp.openById(prop_('SHEET_ID')); }
+
+function rows_(name) {
+  const sh = ss_().getSheetByName(name);
+  const v = sh.getDataRange().getDisplayValues();
+  const head = v.shift();
+  return v.map((r, i) => { const o = { _row: i + 2 }; head.forEach((h, j) => o[h] = r[j]); return o; });
+}
+
+function conf_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('conf');
+  if (hit) return JSON.parse(hit);
+  const s = {};
+  rows_(SHEETS.settings).forEach(r => s[r['項目']] = r['値']);
+  const hours = { fukui: {}, harue: {} };
+  rows_(SHEETS.hours).forEach(r => {
+    const st = storeKey_(r['店舗'], true);
+    if (st && r['開始'] && r['終了']) hours[st][r['曜日']] = [r['開始'], r['終了']];
+  });
+  const holidays = rows_(SHEETS.holidays).filter(r => r['日付']).map(r => normDate_(r['日付']) + '|' + (r['店舗'] || ''));
+  const menus = {};
+  rows_(SHEETS.menus).forEach(r => {
+    const n = Number(r['番号']); if (!n) return;
+    menus[n] = { no: n, name: r['メニュー名'], min: Number(r['時間（分）']) || 0,
+      first: num_(r['初回価格']), regular: num_(r['通常価格']), bookable: r['予約受付'] === '○', note: r['メモ'] || '' };
+  });
+  let bands = [];
+  try {
+    bands = rows_(SHEETS.bands).filter(r => r['名前']).map(r => ({
+      name: r['名前'], hint: r['目安'] || '', fukui: r['福井店'] === '○', harue: r['春江店'] === '○' }));
+  } catch (e) {}
+  const c = {
+    buffer: Number(s['施術の間隔（分）']) || 0,
+    cutoffH: Number(s['受付締切（何時間前まで）']) || 24,
+    maxDays: Number(s['何日先まで受け付けるか']) || 62,
+    admins: String(s['通知先（LINEユーザーID）'] || '').split(',').map(x => x.trim()).filter(Boolean),
+    remindHour: Number(s['前日リマインドの時刻']) || 18,
+    digestHour: Number(s['毎晩の予約一覧の時刻']) || 21,
+    notice: String(s['当日のお願い（案内とリマインドに入れる文）'] || '動きやすい服装でお越しください。'),
+    reviewOn: String(s['口コミのお願い'] || '').toUpperCase() === 'ON',
+    reviewAfterH: Number(s['来店後に口コミのお願いを送るまで（時間）']) || 2,
+    privateCals: String(s['私用カレンダーID（カンマ区切り）'] || '').split(',').map(x => x.trim()).filter(Boolean),
+    hours: hours, holidays: holidays, menus: menus, bands: bands
+  };
+  cache.put('conf', JSON.stringify(c), 300);
+  return c;
+}
+function clearConf() { CacheService.getScriptCache().remove('conf'); }
+
+function num_(v) { return Number(String(v || '').replace(/[^\d]/g, '')) || 0; }
+function normDate_(v) { const m = String(v).match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/); return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : ''; }
+function at_(dateStr, hhmm) { return new Date(dateStr + 'T' + (hhmm.length === 4 ? '0' + hhmm : hhmm) + ':00+09:00'); }
+function fmt_(d, f) { return Utilities.formatDate(d, TZ, f); }
+function wd_(dateStr) { return WD[Number(fmt_(at_(dateStr, '12:00'), 'u'))]; }
+function jpDate_(dateStr) { if (!dateStr) return ''; const d = at_(dateStr, '12:00'); return fmt_(d, 'M月d日') + '（' + wd_(dateStr) + '）'; }
+function yen_(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '円'; }
+function storeKey_(name, strict) { return name === '春江店' ? 'harue' : (name === '福井店' || !strict ? 'fukui' : ''); }
+function mapOf_(storeName) { return prop_(storeKey_(storeName) === 'harue' ? 'MAP_HARUE' : 'MAP_FUKUI'); }
+function calOf_(storeName) { return CalendarApp.getCalendarById(prop_(storeKey_(storeName) === 'harue' ? 'CAL_HARUE' : 'CAL_FUKUI')); }
+function menuLabel_(r) { const n = Number(r['番号']); return (n ? CIRC[n - 1] + ' ' : '') + r['メニュー']; }
+
+/* ========== フォームに渡す設定 ========== */
+
+function publicConfig_() {
+  const c = conf_();
+  const menus = Object.keys(c.menus).map(k => c.menus[k]).filter(m => m.bookable)
+    .map(m => ({ no: m.no, name: m.name, min: m.min, first: m.first, regular: m.regular, note: m.note }));
+  const days = {};
+  Object.keys(c.hours).forEach(st => days[st] = WD.filter(d => d && c.hours[st][d]));
+  return { ok: true, menus: menus, stores: STORES, days: days, bands: c.bands };
+}
+
+/* ========== 仮予約（お客様のフォーム） ========== */
+
+function request_(b) {
+  if (b.website) return { ok: false, error: '送信できませんでした' }; // ボット対策
+  const c = conf_();
+  const store = b.store, menu = Number(b.menu), m = c.menus[menu];
+  if (!STORES[store] || !m || !m.bookable) return { ok: false, error: '仮予約の内容が正しくありません' };
+  const okDays = WD.filter(d => d && c.hours[store][d]);
+  const days = (Array.isArray(b.days) ? b.days : []).filter(d => d === 'どの曜日でも' || okDays.indexOf(d) >= 0);
+  const okBands = c.bands.filter(x => x[store]).map(x => x.name);
+  const bands = (Array.isArray(b.bands) ? b.bands : []).filter(x => x === 'どの時間帯でも' || okBands.indexOf(x) >= 0);
+  if (!days.length || !bands.length) return { ok: false, error: 'ご希望の曜日と時間帯を選んでください' };
+  const name = String(b.name || '').trim().slice(0, 40), kana = String(b.kana || '').trim().slice(0, 40);
+  const tel = String(b.tel || '').replace(/[^\d]/g, '').slice(0, 15);
+  if (!name || tel.length < 10) return { ok: false, error: 'お名前と電話番号を入力してください' };
+  const visit = b.visit === 'repeat' ? '2回目以降' : '初回';
+  const price = visit === '初回' ? (m.first || m.regular) : (m.regular || m.first);
+  const dayOrder = d => d === 'どの曜日でも' ? 0 : WD.indexOf(d);
+  days.sort((x, y) => dayOrder(x) - dayOrder(y));
+  bands.sort((x, y) => (x === 'どの時間帯でも' ? -1 : okBands.indexOf(x)) - (y === 'どの時間帯でも' ? -1 : okBands.indexOf(y)));
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let row;
+  try {
+    const code = newCode_();
+    row = {
+      '予約番号': code, '受付日時': fmt_(new Date(), 'yyyy-MM-dd HH:mm'), '状態': ST_TEMP, '店舗': STORES[store],
+      '日付': '', '開始': '', '終了': '', '番号': String(menu), 'メニュー': m.name, '初回/2回目': visit,
+      '料金': String(price), 'お名前': name, 'ふりがな': kana, '電話': tel, '紹介者': String(b.referrer || '').trim().slice(0, 40),
+      'ご要望': String(b.note || '').trim().slice(0, 300), 'LINEユーザーID': '', 'カレンダー予定ID': '',
+      '出どころ': String(b.src || '').slice(0, 30), 'リマインド': '', 'フォロー': '',
+      '希望曜日': days.join('・'), '希望時間帯': bands.join('・'), '赤ちゃん連れ': b.baby ? 'あり' : '',
+      '日にちの希望': String(b.dateWish || '').trim().slice(0, 100), '確定日時': '', '口コミ': ''
+    };
+    ss_().getSheetByName(SHEETS.bookings).appendRow(BOOK_COLS.map(k => row[k]));
+  } finally { lock.releaseLock(); }
+
+  notifyAdmins_('【仮予約が入りました】' + row['予約番号'] + '\n\n' + requestText_(row) +
+    '\n\nお客様がLINEで送信すると、トークに「予約確認 ' + row['予約番号'] + '」と届きます。そこから日時のご相談をどうぞ。' +
+    '\n\n日時が決まったら、ここから確定してください。\n' + confirmUrl_(row['予約番号']));
+  return { ok: true, code: row['予約番号'], store: row['店舗'], menu: menuLabel_(row), price: yen_(price), visit: visit,
+    wish: row['希望曜日'] + '／' + row['希望時間帯'], lineId: prop_('LINE_ID') };
+}
+
+function requestText_(r) {
+  return r['お名前'] + ' 様' + (r['ふりがな'] ? '（' + r['ふりがな'] + '）' : '') + '\n電話：' + r['電話'] +
+    '\n店舗：' + r['店舗'] + '／' + r['初回/2回目'] +
+    '\nメニュー：' + menuLabel_(r) + '（' + yen_(r['料金']) + '）' +
+    '\nご希望：' + r['希望曜日'] + '／' + r['希望時間帯'] +
+    (r['日にちの希望'] ? '\n日にち：' + r['日にちの希望'] : '') +
+    (r['赤ちゃん連れ'] ? '\n赤ちゃん連れ：あり' : '') +
+    (r['紹介者'] ? '\n紹介者：' + r['紹介者'] : '') +
+    (r['ご要望'] ? '\nご要望：' + r['ご要望'] : '');
+}
+
+function newCode_() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const used = rows_(SHEETS.bookings).map(r => r['予約番号']);
+  let c;
+  do { c = 'R-'; for (let i = 0; i < 4; i++) c += chars[Math.floor(Math.random() * chars.length)]; } while (used.indexOf(c) >= 0);
+  return c;
+}
+
+function findBooking_(code) { return rows_(SHEETS.bookings).filter(r => r['予約番号'] === code)[0]; }
+function setCell_(row, col, value) {
+  ss_().getSheetByName(SHEETS.bookings).getRange(row, BOOK_COLS.indexOf(col) + 1).setValue(value);
+}
+function writeRow_(r) {
+  ss_().getSheetByName(SHEETS.bookings).getRange(r._row, 1, 1, BOOK_COLS.length).setValues([BOOK_COLS.map(k => r[k] == null ? '' : r[k])]);
+}
+
+/* ========== 確定用ページ（髙間さん） ========== */
+
+function secret_() {
+  let s = prop_('ADMIN_SECRET');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); setProp_('ADMIN_SECRET', s); }
+  return s;
+}
+function sign_(code) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(code, secret_())).replace(/=+$/, '').slice(0, 16);
+}
+function confirmUrl_(code) {
+  const base = prop_('CONFIRM_URL') || prop_('BOOKING_URL').replace(/booking\.html.*$/, 'confirm.html');
+  return base + '?c=' + encodeURIComponent(code) + '&k=' + sign_(code);
+}
+function auth_(code, k) {
+  code = String(code || '');
+  if (!/^R-[A-Z0-9]{4}$/.test(code) || String(k || '') !== sign_(code)) throw new Error('リンクが正しくありません');
+  const r = findBooking_(code);
+  if (!r) throw new Error('予約が見つかりません');
+  return r;
+}
+
+function adminView_(code, k) {
+  const r = auth_(code, k);
+  const c = conf_();
+  const menus = Object.keys(c.menus).map(n => c.menus[n]).filter(m => m.min).map(m => ({ no: m.no, name: m.name, min: m.min }));
+  const close = {};
+  Object.keys(c.hours).forEach(st => { close[st] = {}; Object.keys(c.hours[st]).forEach(d => close[st][d] = c.hours[st][d][1]); });
+  const pick = ['予約番号', '受付日時', '状態', '店舗', '日付', '開始', '終了', '番号', 'メニュー', '初回/2回目', '料金', 'お名前', 'ふりがな',
+    '電話', '紹介者', 'ご要望', '希望曜日', '希望時間帯', '赤ちゃん連れ', '日にちの希望', '確定日時'];
+  const b = {}; pick.forEach(x => b[x] = r[x] || '');
+  b.line = !!r['LINEユーザーID'];
+  b.evId = r['カレンダー予定ID'] || '';
+  return { ok: true, booking: b, menus: menus, close: close, today: fmt_(new Date(), 'yyyy-MM-dd'), maxDays: c.maxDays };
+}
+
+/** その日の店舗カレンダー（と私用カレンダー）の予定 */
+function dayView_(code, k, date) {
+  auth_(code, k);
+  const ds = normDate_(date);
+  if (!ds) throw new Error('日付が正しくありません');
+  const c = conf_();
+  const from = at_(ds, '00:00'), to = new Date(from.getTime() + 864e5);
+  const list = [];
+  [['福井店', prop_('CAL_FUKUI')], ['春江店', prop_('CAL_HARUE')]].concat(c.privateCals.map(id => ['私用', id])).forEach(([label, id]) => {
+    const cal = id && CalendarApp.getCalendarById(id);
+    if (!cal) return;
+    cal.getEvents(from, to).forEach(ev => list.push({
+      id: ev.getId(), where: label, title: ev.getTitle(), allDay: ev.isAllDayEvent(),
+      start: ev.isAllDayEvent() ? '' : fmt_(ev.getStartTime(), 'HH:mm'), end: ev.isAllDayEvent() ? '' : fmt_(ev.getEndTime(), 'HH:mm')
+    }));
+  });
+  list.sort((a, b) => (a.allDay ? '' : a.start) < (b.allDay ? '' : b.start) ? -1 : 1);
+  const holiday = c.holidays.filter(h => h.indexOf(ds + '|') === 0).map(h => h.split('|')[1] || '両店');
+  return { ok: true, date: ds, wd: wd_(ds), events: list, holiday: holiday };
+}
+
+function confirm_(b) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const r = auth_(b.c, b.k);
+    if (r['状態'].indexOf('キャンセル') === 0) return { ok: false, error: 'この予約はキャンセル済みです' };
+    const c = conf_();
+    const store = b.store, menu = Number(b.menu), m = c.menus[menu], date = normDate_(b.date), time = String(b.time || '');
+    if (!STORES[store] || !m || !m.min || !date || !/^\d{2}:\d{2}$/.test(time)) return { ok: false, error: '店舗・メニュー・日時を選んでください' };
+    const s = at_(date, time), e = new Date(s.getTime() + m.min * 60e3);
+    if (s.getTime() < Date.now()) return { ok: false, error: '過ぎた日時は選べません' };
+    const isChange = r['状態'] === ST_OK;
+    const visit = r['初回/2回目'];
+    const price = visit === '初回' ? (m.first || m.regular) : (m.regular || m.first);
+    const nr = Object.assign({}, r, {
+      '状態': ST_OK, '店舗': STORES[store], '日付': date, '開始': time, '終了': fmt_(e, 'HH:mm'),
+      '番号': String(menu), 'メニュー': m.name, '料金': String(price), '確定日時': fmt_(new Date(), 'yyyy-MM-dd HH:mm')
+    });
+    const same = isChange && r['店舗'] === nr['店舗'] && r['日付'] === date && r['開始'] === time && r['番号'] === nr['番号'];
+    if (same) return { ok: false, error: '前と同じ内容です（変更はありません）' };
+    if (isChange) { nr['リマインド'] = ''; nr['口コミ'] = ''; }
+
+    // カレンダー
+    const title = '【予約】' + nr['お名前'] + '様　' + menuLabel_(nr);
+    const desc = [
+      '予約番号：' + nr['予約番号'], 'メニュー：' + menuLabel_(nr) + '（' + m.min + '分）', visit + '　' + yen_(price),
+      'お名前：' + nr['お名前'] + (nr['ふりがな'] ? '（' + nr['ふりがな'] + '）' : '') + ' 様', '電話：' + nr['電話'],
+      nr['赤ちゃん連れ'] ? '赤ちゃん連れ：あり' : '', nr['紹介者'] ? '紹介者：' + nr['紹介者'] : '', nr['ご要望'] ? 'ご要望：' + nr['ご要望'] : '',
+      '受付：LINE仮予約 → 確定'
+    ].filter(Boolean).join('\n');
+    let ev = null;
+    if (r['カレンダー予定ID']) {
+      try { ev = calOf_(r['店舗']).getEventById(r['カレンダー予定ID']); } catch (x) { ev = null; }
+      if (ev && r['店舗'] !== nr['店舗']) { ev.deleteEvent(); ev = null; }
+    }
+    if (ev) { ev.setTime(s, e); ev.setTitle(title); ev.setDescription(desc); }
+    else ev = calOf_(nr['店舗']).createEvent(title, s, e, { description: desc });
+    nr['カレンダー予定ID'] = ev.getId();
+    writeRow_(nr);
+
+    // お客様へ
+    const msg = guideText_(nr, isChange);
+    let sent = 'nolink';
+    if (r['LINEユーザーID']) sent = canPush_(r['LINEユーザーID']) && push_(r['LINEユーザーID'], [text_(msg)]).code < 300 ? 'sent' : 'failed';
+    return { ok: true, change: isChange, sent: sent, message: msg,
+      summary: jpDate_(date) + ' ' + time + '〜' + nr['終了'] + '　' + nr['店舗'] + '　' + menuLabel_(nr),
+      overClose: overClose_(c, store, date, nr['終了']) };
+  } finally { lock.releaseLock(); }
+}
+
+function overClose_(c, store, date, end) {
+  const h = c.hours[store] && c.hours[store][wd_(date)];
+  return h && end > h[1] ? h[1] : '';
+}
+
+function guideText_(r, isChange) {
+  const c = conf_();
+  return r['お名前'] + '様\n' + (isChange ? 'ご予約の日時を変更しました。' : 'ご予約が確定しました。ありがとうございます。') +
+    '\n\n' + bookingText_(r) +
+    '\n\n' + c.notice +
+    '\n' + r['店舗'] + 'の地図：' + mapOf_(r['店舗']) +
+    '\n\n前日の夕方にも、このLINEでお知らせします。変更やキャンセルは、このトークでご連絡ください。' +
+    '\n\nお会いできるのを楽しみにお待ちしております。';
+}
+
+function adminCancel_(b) {
+  const r = auth_(b.c, b.k);
+  if (r['状態'].indexOf('キャンセル') === 0) return { ok: false, error: 'すでにキャンセル済みです' };
+  if (r['カレンダー予定ID']) { try { const ev = calOf_(r['店舗']).getEventById(r['カレンダー予定ID']); if (ev) ev.deleteEvent(); } catch (e) { console.error(e); } }
+  setCell_(r._row, '状態', 'キャンセル（お店で取消）');
+  return { ok: true };
+}
+
+/* ========== お客様とのやりとり（LINE） ========== */
+
+function bookingText_(r) {
+  const head = '予約番号：' + r['予約番号'] + '\n';
+  const tail = '\n店舗：' + r['店舗'] + '\nメニュー：' + menuLabel_(r) + '（' + r['初回/2回目'] + ' ' + yen_(r['料金']) + '）\nお名前：' + r['お名前'] + ' 様';
+  if (r['状態'] === ST_TEMP) return head + '状態：仮予約（日時はご相談中）\nご希望：' + r['希望曜日'] + '／' + r['希望時間帯'] + tail;
+  return head + '日時：' + jpDate_(r['日付']) + ' ' + r['開始'] + '〜' + r['終了'] + tail;
+}
+
+function linkBooking_(code, userId) {
+  const r = findBooking_(code);
+  if (!r) return '予約番号 ' + code + ' が見つかりませんでした。お手数ですが、このトークでお知らせください。';
+  if (r['LINEユーザーID'] && r['LINEユーザーID'] !== userId) return 'この予約番号は、すでに別のLINEで登録されています。';
+  if (!r['LINEユーザーID']) setCell_(r._row, 'LINEユーザーID', userId);
+  if (r['状態'].indexOf('キャンセル') === 0) return 'このご予約はキャンセルになっています。ご不明な点は、このトークでお知らせください。';
+  if (r['状態'] === ST_TEMP) {
+    return '仮予約ありがとうございます。\n\n' + bookingText_(r) +
+      '\n\n髙間から、このトークで日時のご案内をします。少しお待ちください。';
+  }
+  return 'ご予約ありがとうございます。\n\n' + bookingText_(r) +
+    '\n\n' + conf_().notice + '\n' + r['店舗'] + 'の地図：' + mapOf_(r['店舗']) +
+    '\n\n前日の夕方に、このLINEでお知らせします。変更やキャンセルは、このトークでご連絡ください。';
+}
+
+function myBookings_(userId) {
+  const today = fmt_(new Date(), 'yyyy-MM-dd');
+  const list = rows_(SHEETS.bookings).filter(r => r['LINEユーザーID'] === userId &&
+    (r['状態'] === ST_TEMP || (r['状態'] === ST_OK && r['日付'] >= today)));
+  if (!list.length) return '今後のご予約は見つかりませんでした。ご予約は下のメニューの「はじめての予約」「2回目以降の予約」からどうぞ。';
+  return 'ご予約の内容です。\n\n' + list.map(bookingText_).join('\n\n');
+}
+
+function cancelByUser_(code, userId) {
+  const r = findBooking_(code);
+  if (!r || r['LINEユーザーID'] !== userId) return '予約番号 ' + code + ' のご予約が、このLINEでは見つかりませんでした。このトークでお知らせください。';
+  if (r['状態'] !== ST_OK && r['状態'] !== ST_TEMP) return 'このご予約は、すでにキャンセル済みです。';
+  if (r['状態'] === ST_OK && at_(r['日付'], r['開始']).getTime() - Date.now() < conf_().cutoffH * 3600e3)
+    return '直前のためLINEからはキャンセルできません。お手数ですが、このトークでご連絡ください。';
+  cancelBooking_(r, 'お客様がLINEでキャンセル');
+  return 'キャンセルを承りました。\n\n' + bookingText_(r) + '\n\nまたのご予約をお待ちしています。';
+}
+
+function cancelBooking_(r, reason) {
+  if (r['カレンダー予定ID']) {
+    try { const ev = calOf_(r['店舗']).getEventById(r['カレンダー予定ID']); if (ev) ev.deleteEvent(); } catch (e) { console.error(e); }
+  }
+  setCell_(r._row, '状態', 'キャンセル');
+  notifyAdmins_('【キャンセル】' + reason + '\n' + bookingText_(r));
+}
+
+function notifyAdmins_(msg) {
+  conf_().admins.forEach(id => push_(id, [text_(msg)]));
+}
+
+/* ========== 毎時の処理（同期・リマインド・口コミ・毎晩の一覧） ========== */
+
+function hourly() {
+  let c;
+  try { c = conf_(); } catch (e) { alert_('設定シートの読み込み', e); return; }
+  const hour = Number(fmt_(new Date(), 'H'));
+  const run = (name, fn) => { try { fn(); } catch (e) { alert_(name, e); } };
+  run('カレンダーとの同期', syncFromCalendar_);
+  if (hour === c.remindHour) run('前日リマインド', sendReminders_);
+  if (c.reviewOn) run('口コミのお願い', sendReviewRequests_);
+  if (hour === c.digestHour) run('毎晩の予約一覧', sendDigest_);
+}
+
+/** カレンダーで消した・動かした予約を、シートとお客様に反映する */
+function syncFromCalendar_() {
+  const c = conf_(), now = Date.now();
+  const from = new Date(now - 3600e3), to = new Date(now + (c.maxDays + 2) * 864e5);
+  const evs = {};
+  [['fukui', prop_('CAL_FUKUI')], ['harue', prop_('CAL_HARUE')]].forEach(([st, id]) => {
+    const cal = id && CalendarApp.getCalendarById(id);
+    if (cal) cal.getEvents(from, to).forEach(ev => evs[ev.getId()] = { ev: ev, st: st });
+  });
+  const changes = [];
+  rows_(SHEETS.bookings).forEach(r => {
+    if (r['状態'] !== ST_OK || !r['カレンダー予定ID']) return;
+    if (at_(r['日付'], r['開始']).getTime() <= now) return;
+    const hit = evs[r['カレンダー予定ID']];
+    if (!hit) {
+      setCell_(r._row, '状態', 'キャンセル（カレンダーで削除）');
+      changes.push('×' + jpDate_(r['日付']) + ' ' + r['開始'] + ' ' + r['店舗'] + ' ' + r['お名前'] + '様（カレンダーから削除）');
+      return;
+    }
+    const s = hit.ev.getStartTime(), e = hit.ev.getEndTime();
+    const nd = fmt_(s, 'yyyy-MM-dd'), ns = fmt_(s, 'HH:mm'), ne = fmt_(e, 'HH:mm'), nst = STORES[hit.st];
+    if (nd === r['日付'] && ns === r['開始'] && ne === r['終了'] && nst === r['店舗']) return;
+    const before = jpDate_(r['日付']) + ' ' + r['開始'] + ' ' + r['店舗'];
+    const nr = Object.assign({}, r, { '日付': nd, '開始': ns, '終了': ne, '店舗': nst, 'リマインド': '', '口コミ': '' });
+    writeRow_(nr);
+    changes.push('→' + r['お名前'] + '様：' + before + ' から ' + jpDate_(nd) + ' ' + ns + ' ' + nst + ' に変更');
+    if (canPush_(r['LINEユーザーID'])) push_(r['LINEユーザーID'], [text_(guideText_(nr, true))]);
+  });
+  if (changes.length) {
+    const props = PropertiesService.getScriptProperties(), key = 'chg_' + fmt_(new Date(), 'yyyy-MM-dd');
+    const prev = JSON.parse(props.getProperty(key) || '[]');
+    props.setProperty(key, JSON.stringify(prev.concat(changes)).slice(0, 8000));
+  }
+}
+
+function sendReminders_() {
+  const c = conf_();
+  const tomorrow = fmt_(new Date(Date.now() + 864e5), 'yyyy-MM-dd');
+  rows_(SHEETS.bookings).filter(r => r['日付'] === tomorrow && r['状態'] === ST_OK && canPush_(r['LINEユーザーID']) && !r['リマインド'])
+    .forEach(r => {
+      const res = push_(r['LINEユーザーID'], [text_(r['お名前'] + '様\n明日のご予約のお知らせです。\n\n' + bookingText_(r) +
+        '\n\n' + c.notice + '\n' + r['店舗'] + 'の地図：' + mapOf_(r['店舗']) +
+        '\n\n変更がある場合は、このトークでご連絡ください。\nお気をつけてお越しください。お待ちしております。')]);
+      if (res.code < 300) setCell_(r._row, 'リマインド', fmt_(new Date(), 'yyyy-MM-dd HH:mm'));
+    });
+}
+
+/** 来店の◯時間後（毎時の処理なので◯〜◯+1時間後）に口コミのお願い。夜21時〜朝9時は送らず、翌朝に回す */
+function sendReviewRequests_() {
+  const c = conf_(), now = Date.now(), hour = Number(fmt_(new Date(now), 'H'));
+  if (hour < 9 || hour >= 21) return;
+  rows_(SHEETS.bookings).filter(r => r['状態'] === ST_OK && r['日付'] && r['終了'] && !r['口コミ'] && canPush_(r['LINEユーザーID']))
+    .forEach(r => {
+      const end = at_(r['日付'], r['終了']).getTime();
+      if (now < end + c.reviewAfterH * 3600e3 || now > end + 48 * 3600e3) return;
+      const res = push_(r['LINEユーザーID'], [text_(r['お名前'] + '様\nこのたびはご来店ありがとうございました。\nお身体の具合はいかがですか？気になることがあれば、このトークでお気軽にお知らせください。' +
+        '\n\nよろしければ、Googleの口コミで感想をお聞かせいただけると、とても励みになります。\n' + prop_(storeKey_(r['店舗']) === 'harue' ? 'REVIEW_HARUE' : 'REVIEW_FUKUI') +
+        '\n\n次のご予約は、下のメニューの「2回目以降の予約」からどうぞ。')]);
+      if (res.code < 300) setCell_(r._row, '口コミ', fmt_(new Date(), 'yyyy-MM-dd HH:mm'));
+    });
+}
+
+function sendDigest_() {
+  const today = fmt_(new Date(), 'yyyy-MM-dd');
+  const tomorrow = fmt_(new Date(Date.now() + 864e5), 'yyyy-MM-dd');
+  const all = rows_(SHEETS.bookings);
+  const newToday = all.filter(r => String(r['受付日時']).indexOf(today) === 0);
+  const pending = all.filter(r => r['状態'] === ST_TEMP);
+  const tmr = all.filter(r => r['日付'] === tomorrow && r['状態'] === ST_OK).sort((a, b) => a['開始'] < b['開始'] ? -1 : 1);
+  const chgKey = 'chg_' + today, props = PropertiesService.getScriptProperties();
+  const changes = JSON.parse(props.getProperty(chgKey) || '[]');
+  props.deleteProperty(chgKey);
+  if (!newToday.length && !pending.length && !tmr.length && !changes.length) return;
+  const noLine = r => r['LINEユーザーID'] ? '' : '（LINE未登録）';
+  const lines = ['【予約のまとめ】' + jpDate_(today)];
+  if (pending.length) {
+    lines.push('', '■ 日時がまだ決まっていない仮予約：' + pending.length + '件');
+    pending.forEach(r => lines.push('・' + r['お名前'] + '様 ' + r['店舗'] + ' ' + r['希望曜日'] + '／' + r['希望時間帯'] + noLine(r) + '\n　確定：' + confirmUrl_(r['予約番号'])));
+  }
+  lines.push('', '■ 今日入った仮予約：' + newToday.length + '件');
+  newToday.forEach(r => lines.push((r['状態'].indexOf('キャンセル') === 0 ? '×' : '・') + r['お名前'] + '様 ' + r['店舗'] + ' ' + menuLabel_(r) +
+    (r['日付'] ? '（確定 ' + jpDate_(r['日付']) + ' ' + r['開始'] + '）' : '')));
+  if (changes.length) { lines.push('', '■ カレンダーで変更・削除した予約：' + changes.length + '件'); changes.forEach(x => lines.push(x)); }
+  lines.push('', '■ 明日の予定：' + tmr.length + '件');
+  tmr.forEach(r => lines.push('・' + r['開始'] + '〜' + r['終了'] + ' ' + r['店舗'] + ' ' + r['お名前'] + '様 ' + menuLabel_(r) + noLine(r)));
+  if (tmr.some(r => !r['LINEユーザーID'])) lines.push('※（LINE未登録）の方には前日のお知らせが届きません。必要ならお電話でご確認ください。');
+  notifyAdmins_(lines.join('\n'));
+}
+
+/* ========== 初期設定 ========== */
+
+const DEFAULT_SETTINGS = [
+  ['施術の間隔（分）', '15', '前後の予約との間に空ける時間の目安（仮）'],
+  ['受付締切（何時間前まで）', '24', 'お客様がLINEで「キャンセル 予約番号」と送ってキャンセルできるのは、何時間前までか'],
+  ['何日先まで受け付けるか', '62', ''],
+  ['通知先（LINEユーザーID）', '', '仮予約・キャンセル・毎晩の一覧を受け取る人。カンマ区切り'],
+  ['前日リマインドの時刻', '18', 'この時（0〜23）に、翌日のお客様へお知らせ'],
+  ['毎晩の予約一覧の時刻', '21', 'この時に、通知先へ未確定の仮予約と明日の予定を送る'],
+  ['当日のお願い（案内とリマインドに入れる文）', '動きやすい服装でお越しください。', '確定の案内と前日のお知らせに入る'],
+  ['口コミのお願い', 'ON', 'ONにすると、来店の数時間後にお礼と口コミのお願いを送る（特典なし・全員に同じ文）'],
+  ['来店後に口コミのお願いを送るまで（時間）', '2', '施術が終わってから何時間後に送るか（夜21時〜朝9時は翌朝に送る）'],
+  ['私用カレンダーID（カンマ区切り）', '', '確定ページで「この日の予定」に一緒に表示するカレンダー']
+];
+const DEFAULT_BANDS = [
+  ['早い時間', '10〜12時ごろ', '○', '○'],
+  ['中間', '12〜15時ごろ', '○', '○'],
+  ['夕方', '15〜18時半ごろ', '○', '○'],
+  ['夜間', '18時半以降（春江店のみ）', '×', '○']
+];
+
+function setupBooking() {
+  // 1) 予約管理シート
+  let ss;
+  if (prop_('SHEET_ID')) ss = SpreadsheetApp.openById(prop_('SHEET_ID'));
+  else { ss = SpreadsheetApp.create('Ltrust 予約管理'); setProp_('SHEET_ID', ss.getId()); }
+  ss.setSpreadsheetTimeZone(TZ);
+  const make = (name, head, rows, textCols) => {
+    let sh = ss.getSheetByName(name);
+    if (!sh) sh = ss.insertSheet(name);
+    if (sh.getLastRow() > 0) return sh;
+    if (textCols) sh.getRange(1, 1, 1000, head.length).setNumberFormat('@');
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#F6E7E4');
+    if (rows.length) sh.getRange(2, 1, rows.length, head.length).setValues(rows);
+    sh.setFrozenRows(1);
+    return sh;
+  };
+  make(SHEETS.settings, ['項目', '値', '説明'], DEFAULT_SETTINGS.map(r => r[0].indexOf('通知先') === 0 ? [r[0], testers_().join(','), r[2]] : r), true);
+  const hr = [];
+  ['火', '水', '木'].forEach(d => hr.push(['福井店', d, '10:00', '18:30']));
+  ['月', '金', '土', '日'].forEach(d => hr.push(['春江店', d, '10:00', '18:30']));
+  make(SHEETS.hours, ['店舗', '曜日', '開始', '終了'], hr, true);
+  make(SHEETS.bands, ['名前', '目安', '福井店', '春江店'], DEFAULT_BANDS, true);
+  make(SHEETS.holidays, ['日付', '店舗', 'メモ'], [['', '', '例：2026-12-31（店舗を空けると両店とも休み）']], true);
+  const menus = [
+    [1, '全身姿勢・骨盤調整', 90, 5500, 7150], [2, '首肩すっきりドライヘッドスパ', 50, 5000, 5500],
+    [3, '妊活応援 骨盤ケア', 60, 5000, 5500], [4, 'マタニティ骨盤ケア', 60, 5000, 5500],
+    [5, '産後の骨盤リセットケア', 60, 5000, 5500], [6, '成長期の姿勢・骨格ケア', 40, 4000, 4400],
+    [7, '姿勢改善＆筋力アップケア', 60, 5000, 5500], [8, '肩こりすっきり小顔調整', 60, 7000, 7500],
+    [9, '若見え小顔＆デコルテエステ', 90, 9800, 12000], [10, '顔むくみすっきりリンパケア', 60, 9800, 11000],
+    [11, '全身疲労リセットリンパケア', 90, 15000, 22000], [12, '美容と健康の1dayスクール', 330, 12000, 12000],
+    [13, '下半身すっきり骨盤ケア', 60, 7000, 7500], [14, '骨盤ダイエット', 90, 9800, 12000]
+  ].map(r => r.concat([r[0] === 12 ? '×' : '○', r[0] === 12 ? '開催日はLINEでお知らせ' : (r[0] === 4 ? '妊娠中期（安定期）から' : (r[0] === 5 ? '産後1か月から' : ''))]));
+  make(SHEETS.menus, ['番号', 'メニュー名', '時間（分）', '初回価格', '通常価格', '予約受付', 'メモ'], menus, false);
+  make(SHEETS.bookings, BOOK_COLS, [], true);
+  const s1 = ss.getSheetByName('シート1') || ss.getSheetByName('Sheet1');
+  if (s1 && ss.getSheets().length > 1) ss.deleteSheet(s1);
+
+  // 2) 店舗カレンダー
+  [['CAL_FUKUI', 'Ltrust 福井店 予約'], ['CAL_HARUE', 'Ltrust 春江店 予約']].forEach(([k, title]) => {
+    if (prop_(k) && CalendarApp.getCalendarById(prop_(k))) return;
+    const cal = CalendarApp.createCalendar(title, { timeZone: TZ, color: k === 'CAL_FUKUI' ? CalendarApp.Color.RED : CalendarApp.Color.PURPLE });
+    setProp_(k, cal.getId());
+  });
+
+  // 3) 毎時の処理
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'hourly').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('hourly').timeBased().everyHours(1).create();
+  secret_();
+  clearConf();
+  console.log('シート', ss.getUrl(), '福井', prop_('CAL_FUKUI'), '春江', prop_('CAL_HARUE'));
+}
+
+/** v3（日時をお客様が選ぶ形）→ v4（仮予約）にシートを合わせる。何度実行しても大丈夫 */
+function upgradeV4() {
+  const ss = ss_();
+  // 予約：足りない列を右に足す
+  const bk = ss.getSheetByName(SHEETS.bookings);
+  const head = bk.getRange(1, 1, 1, bk.getLastColumn()).getValues()[0];
+  BOOK_COLS.forEach((h, i) => {
+    if (head[i] === h) return;
+    if (head.indexOf(h) >= 0) throw new Error('予約シートの列の並びが想定と違います：' + h);
+    bk.getRange(1, i + 1).setValue(h).setFontWeight('bold').setBackground('#F6E7E4');
+    bk.getRange(2, i + 1, 999, 1).setNumberFormat('@');
+    head[i] = h;
+  });
+  // 設定：項目を足す・古い項目を消す・値を直す
+  const st = ss.getSheetByName(SHEETS.settings);
+  const v = st.getDataRange().getValues();
+  for (let i = v.length - 1; i >= 1; i--) {
+    if (['枠の刻み（分）', '翌日フォロー', '翌日フォローの時刻'].indexOf(v[i][0]) >= 0) st.deleteRow(i + 1);
+  }
+  const have = st.getDataRange().getValues().map(r => r[0]);
+  DEFAULT_SETTINGS.forEach(r => { if (have.indexOf(r[0]) < 0) st.appendRow(r); });
+  st.getDataRange().getValues().forEach((r, i) => {
+    if (r[0] === '何日先まで受け付けるか') st.getRange(i + 1, 2).setValue('62');
+    if (r[0] === '毎晩の予約一覧の時刻') st.getRange(i + 1, 3).setValue('この時に、通知先へ未確定の仮予約と明日の予定を送る');
+    if (r[0] === '私用カレンダーID（カンマ区切り）') st.getRange(i + 1, 3).setValue('確定ページで「この日の予定」に一緒に表示するカレンダー');
+    if (r[0] === '受付締切（何時間前まで）') st.getRange(i + 1, 3).setValue('お客様がLINEで「キャンセル 予約番号」と送ってキャンセルできるのは、何時間前までか');
+  });
+  // 営業時間：最後の施術は18:30までに終わる
+  const hs = ss.getSheetByName(SHEETS.hours);
+  const hv = hs.getDataRange().getValues();
+  for (let i = 1; i < hv.length; i++) if (hv[i][0]) hs.getRange(i + 1, 4).setValue('18:30');
+  // 時間帯
+  if (!ss.getSheetByName(SHEETS.bands)) {
+    const sh = ss.insertSheet(SHEETS.bands, 2);
+    sh.getRange(1, 1, 50, 4).setNumberFormat('@');
+    sh.getRange(1, 1, 1, 4).setValues([['名前', '目安', '福井店', '春江店']]).setFontWeight('bold').setBackground('#F6E7E4');
+    sh.getRange(2, 1, DEFAULT_BANDS.length, 4).setValues(DEFAULT_BANDS);
+    sh.setFrozenRows(1);
+  }
+  secret_();
+  if (!prop_('CONFIRM_URL')) setProp_('CONFIRM_URL', prop_('BOOKING_URL').replace(/booking\.html.*$/, 'confirm.html'));
+  clearConf();
+  console.log('v4 に更新しました', JSON.stringify(publicConfig_()));
+}
+
+/** テスト用：仮予約を1件作って、通知と確定用リンクを確かめる */
+function testRequest() {
+  const r = request_({ store: 'harue', menu: 1, visit: 'first', days: ['土', '日'], bands: ['早い時間', '夕方'], baby: true,
+    dateWish: '（テスト）', name: 'テスト 花子', kana: 'てすと はなこ', tel: '09000000000', note: 'テストです', src: 'test' });
+  console.log(JSON.stringify(r), confirmUrl_(r.code));
+}
+
+/* ========== リッチメニュー ========== */
+
+function setupRichMenus() {
+  ['rm-fukui', 'rm-harue'].forEach(a => api_('/v2/bot/richmenu/alias/' + a, null, 'delete'));
+  const old = [prop_('RICHMENU_FUKUI'), prop_('RICHMENU_HARUE')].filter(Boolean);
+  const ids = {};
+  ['fukui', 'harue'].forEach(store => {
+    const r = api_('/v2/bot/richmenu', fill_(data_().richmenus[store]));
+    if (r.code >= 300) throw new Error('リッチメニューの作成に失敗: ' + r.body);
+    const id = JSON.parse(r.body).richMenuId;
+    const blob = UrlFetchApp.fetch(prop_(store === 'fukui' ? 'IMG_FUKUI' : 'IMG_HARUE')).getBlob();
+    const up = UrlFetchApp.fetch('https://api-data.line.me/v2/bot/richmenu/' + id + '/content', {
+      method: 'post', contentType: 'image/jpeg', headers: { Authorization: 'Bearer ' + token_() },
+      payload: blob.getBytes(), muteHttpExceptions: true
+    });
+    if (up.getResponseCode() >= 300) throw new Error('画像のアップロードに失敗: ' + up.getContentText());
+    api_('/v2/bot/richmenu/alias', { richMenuAliasId: 'rm-' + store, richMenuId: id });
+    ids[store] = id;
+  });
+  setProp_('RICHMENU_FUKUI', ids.fukui);
+  setProp_('RICHMENU_HARUE', ids.harue);
+  if (testMode_()) {
+    testers_().forEach(u => api_('/v2/bot/user/' + u + '/richmenu/' + ids.fukui, null, 'post'));
+    console.log('テストする人にだけ表示しました', ids, testers_());
+  } else {
+    api_('/v2/bot/user/all/richmenu/' + ids.fukui, null, 'post');
+    console.log('全員に表示しました', ids);
+  }
+  old.forEach(id => api_('/v2/bot/richmenu/' + id, null, 'delete')); // 前の版を片付ける
+}
+
+function goLive() {
+  const id = prop_('RICHMENU_FUKUI');
+  if (!id) throw new Error('先に setupRichMenus() を実行してください');
+  api_('/v2/bot/user/all/richmenu/' + id, null, 'post');
+  setProp_('TEST_MODE', 'off');
+  console.log('全員に切り替えました。あいさつメッセージの差し替えとお知らせ配信を忘れずに');
+}
+
+function rollback() {
+  ['rm-fukui', 'rm-harue'].forEach(a => api_('/v2/bot/richmenu/alias/' + a, null, 'delete'));
+  api_('/v2/bot/user/all/richmenu', null, 'delete');
+  ['RICHMENU_FUKUI', 'RICHMENU_HARUE'].forEach(k => { const id = prop_(k); if (id) api_('/v2/bot/richmenu/' + id, null, 'delete'); });
+  setProp_('TEST_MODE', 'on');
+  console.log('元のメニューに戻しました。自動返信はテストする人だけです');
+}
