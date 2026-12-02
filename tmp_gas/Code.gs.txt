@@ -180,7 +180,14 @@ function rows_(name) {
   const sh = ss_().getSheetByName(name);
   const v = sh.getDataRange().getDisplayValues();
   const head = v.shift();
-  return v.map((r, i) => { const o = { _row: i + 2 }; head.forEach((h, j) => o[h] = r[j]); return o; });
+  return v.map((r, i) => {
+    const o = { _row: i + 2 }; head.forEach((h, j) => o[h] = r[j]);
+    if (name === SHEETS.bookings) { // 日付・時刻が日付型になっていても読めるように
+      if (o['日付']) o['日付'] = normDate_(o['日付']) || o['日付'];
+      ['開始', '終了'].forEach(k => { if (/^\d:\d{2}/.test(o[k])) o[k] = '0' + o[k]; if (o[k]) o[k] = o[k].slice(0, 5); });
+    }
+    return o;
+  });
 }
 
 function conf_() {
@@ -282,7 +289,8 @@ function request_(b) {
       '希望曜日': days.join('・'), '希望時間帯': bands.join('・'), '赤ちゃん連れ': b.baby ? 'あり' : '',
       '日にちの希望': String(b.dateWish || '').trim().slice(0, 100), '確定日時': '', '口コミ': ''
     };
-    ss_().getSheetByName(SHEETS.bookings).appendRow(BOOK_COLS.map(k => row[k]));
+    const sh = ss_().getSheetByName(SHEETS.bookings);
+    sh.getRange(sh.getLastRow() + 1, 1, 1, BOOK_COLS.length).setNumberFormat('@').setValues([BOOK_COLS.map(k => row[k])]);
   } finally { lock.releaseLock(); }
 
   notifyAdmins_('【仮予約が入りました】' + row['予約番号'] + '\n\n' + requestText_(row) +
@@ -313,10 +321,11 @@ function newCode_() {
 
 function findBooking_(code) { return rows_(SHEETS.bookings).filter(r => r['予約番号'] === code)[0]; }
 function setCell_(row, col, value) {
-  ss_().getSheetByName(SHEETS.bookings).getRange(row, BOOK_COLS.indexOf(col) + 1).setValue(value);
+  ss_().getSheetByName(SHEETS.bookings).getRange(row, BOOK_COLS.indexOf(col) + 1).setNumberFormat('@').setValue(String(value));
 }
 function writeRow_(r) {
-  ss_().getSheetByName(SHEETS.bookings).getRange(r._row, 1, 1, BOOK_COLS.length).setValues([BOOK_COLS.map(k => r[k] == null ? '' : r[k])]);
+  ss_().getSheetByName(SHEETS.bookings).getRange(r._row, 1, 1, BOOK_COLS.length).setNumberFormat('@')
+    .setValues([BOOK_COLS.map(k => r[k] == null ? '' : String(r[k]))]);
 }
 
 /* ========== 確定用ページ（髙間さん） ========== */
