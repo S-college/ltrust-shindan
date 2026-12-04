@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>LINE予約 テスト手順と本番切り替えのご案内｜Ltrust</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+:root{--paper:#FBF7F3;--card:#FFFFFF;--ink:#2E2523;--ink-soft:#5A4C47;--line:#DFD0C2;--rose:#B0706C;--rose-deep:#8C4F4C;--rose-pale:#F6E7E4;--ok:#1E6B3A;--ok-pale:#E9F5EC;
+--serif:"Shippori Mincho B1","Noto Serif JP","Yu Mincho",serif;--gothic:"Zen Kaku Gothic New","Yu Gothic","Hiragino Sans",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--gothic);-webkit-text-size-adjust:100%;line-height:1.75}
+.wrap{max-width:600px;margin:0 auto;padding:20px 16px 64px}
+.brand{font-family:var(--serif);font-weight:700;font-size:18px;color:var(--rose-deep)}
+.brand small{display:block;font-family:var(--gothic);font-weight:500;font-size:11px;color:var(--ink-soft);letter-spacing:.08em}
+h1{font-family:var(--serif);font-size:23px;line-height:1.45;margin:14px 0 6px}
+.date{font-size:13px;color:var(--ink-soft);margin:0 0 18px}
+h2{font-family:var(--serif);font-size:19px;margin:34px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--rose-pale)}
+p{margin:0 0 12px;font-size:15px}
+.note{font-size:13px;color:var(--ink-soft)}
+ol.flow{list-style:none;padding:0;margin:0 0 12px;counter-reset:f}
+ol.flow li{counter-increment:f;position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px 12px 50px;margin-bottom:8px;font-size:15px}
+ol.flow li::before{content:counter(f);position:absolute;left:14px;top:12px;width:24px;height:24px;border-radius:50%;background:var(--rose-deep);color:#fff;font-size:13px;font-weight:700;text-align:center;line-height:24px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.step .do{display:flex;gap:10px;padding:12px 14px;font-size:15px}
+.step .no{flex:0 0 28px;height:28px;border-radius:50%;background:var(--rose-deep);color:#fff;font-weight:700;text-align:center;line-height:28px;font-size:14px}
+.step .ok{background:var(--ok-pale);color:var(--ok);padding:9px 14px 9px 52px;font-size:14px;position:relative}
+.step .ok::before{content:"OK";position:absolute;left:14px;top:9px;font-size:11px;font-weight:700;border:1px solid var(--ok);border-radius:4px;padding:0 4px;line-height:18px}
+ul{padding-left:1.2em;margin:0 0 12px}
+li{margin-bottom:6px;font-size:15px}
+ul.check{list-style:none;padding:0}
+ul.check li{position:relative;padding-left:28px}
+ul.check li::before{content:"";position:absolute;left:2px;top:6px;width:16px;height:16px;border:2px solid var(--rose);border-radius:4px}
+.url{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.url b{display:block;font-size:14px;margin-bottom:4px}
+.url .rec{display:inline-block;font-size:11px;font-weight:700;background:var(--rose-deep);color:#fff;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+.url a{word-break:break-all;color:var(--rose-deep);font-size:14px}
+.url .copy{display:inline-block;margin-top:8px;font:inherit;font-size:13px;border:1.5px solid var(--rose-deep);color:var(--rose-deep);background:#fff;border-radius:999px;padding:4px 14px;cursor:pointer}
+.url p{font-size:13px;color:var(--ink-soft);margin:6px 0 0}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px;margin-bottom:12px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{width:7.6em;white-space:nowrap;background:var(--rose-pale);font-weight:700}
+tr:last-child th,tr:last-child td{border-bottom:0}
+.box{background:var(--rose-pale);border-radius:12px;padding:12px 14px;font-size:14px;margin:12px 0}
+footer{margin-top:36px;font-size:12px;color:var(--ink-soft);text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">Ltrust<small>美容カイロのお店</small></div>
+  <h1>LINE予約 テスト手順と<br>本番切り替えのご案内</h1>
+  <p class="date">2026年12月2日（水）作成</p>
+
+  <h2>このあとの流れ</h2>
+  <p>髙間さんにテストしていただき、問題がなければ本番（お客様全員が使える状態）に切り替えます。</p>
+  <ol class="flow">
+    <li><b>テスト（今）：</b>新しいメニューや予約の流れは、髙間さんと河端の2人にだけ見えています。お客様には何も変わっていません。</li>
+    <li><b>ご確認：</b>下の「テスト手順」を、髙間さんのスマホで順番に試してください。1回20分ほどです。</li>
+    <li><b>本番に切り替え：</b>OKをいただいたら、河端が本番に切り替えます。友だち全員に新しいメニューが表示され、仮予約の受付が始まります。切り替える日は髙間さんと相談して決めます。</li>
+  </ol>
+  <p class="note">本番のあとでも、困ったことがあればすぐ元のメニューに戻せます。</p>
+
+  <h2>テスト手順（これをやる → こうなる）</h2>
+  <p>テスト中は、髙間さんが「お客様」と「お店」の両方になります。お客様向けの返信も、お店向けの通知も、同じエルトラストのトークに届きます。</p>
+
+  <div class="step"><div class="do"><span class="no">1</span><span>LINEで「美容カイロのお店エルトラスト」のトークを開く</span></div><div class="ok">画面の下に、福井店・春江店のタブが付いた新しいメニューが出る</div></div>
+  <div class="step"><div class="do"><span class="no">2</span><span>メニューの「春江店」を押す</span></div><div class="ok">メニューが春江店用に切り替わる（「福井店」を押すと戻る）</div></div>
+  <div class="step"><div class="do"><span class="no">3</span><span>「無料 体タイプ診断」を押して、最後まで答える</span></div><div class="ok">結果が出て、LINEに送るボタンを押すと、トークにタイプ別のご案内が届く</div></div>
+  <div class="step"><div class="do"><span class="no">4</span><span>メニューの「はじめての予約」を押す</span></div><div class="ok">予約フォームが開く（春江店・はじめてが選ばれた状態）</div></div>
+  <div class="step"><div class="do"><span class="no">5</span><span>メニュー、希望の曜日と時間帯を選び、お名前に「テスト」と入れて「この内容で仮予約する」を押す</span></div><div class="ok">「仮予約ありがとうございます」の画面と予約番号（R-から始まる）が出る</div></div>
+  <div class="step"><div class="do"><span class="no">6</span><span>同じ画面の緑のボタン「LINEで送信する」を押し、そのまま送信</span></div><div class="ok">お客様向けに「仮予約ありがとうございます。髙間から日時をご案内します」と返ってくる</div></div>
+  <div class="step"><div class="do"><span class="no">7</span><span>トークに届いた【仮予約が入りました】の通知を見る</span></div><div class="ok">お客様の名前・希望・電話番号と、確定用のリンクが載っている</div></div>
+  <div class="step"><div class="do"><span class="no">8</span><span>確定用のリンクを開き、店舗・日付・開始時刻を選んで「確定内容を確認する」→「確定する」</span></div><div class="ok">画面に「確定しました」。トークに確定のご案内（日時・地図・動きやすい服装のお願い）が届く</div></div>
+  <div class="step"><div class="do"><span class="no">9</span><span>Googleカレンダー（またはタイムツリー）を開く</span></div><div class="ok">「Ltrust 春江店 予約」に【予約】テスト様の予定が入っている</div></div>
+  <div class="step"><div class="do"><span class="no">10</span><span>同じ確定用リンクをもう一度開き、日時を変えて「変更する」</span></div><div class="ok">トークに「日時を変更しました」が届き、カレンダーの予定も動く</div></div>
+  <div class="step"><div class="do"><span class="no">11</span><span>同じリンクの一番下「この予約を取り消す」→「取り消す」</span></div><div class="ok">カレンダーから予定が消える</div></div>
+
+  <p style="margin-top:18px"><b>自動で届くものの確認（できれば）</b></p>
+  <ul>
+    <li><b>前日のリマインド：</b>今日の18時より前に、手順8で「明日」の日付で確定してください。今日の18時ごろ、地図と服装のお願い入りのお知らせが届きます（手順11の取り消しは、そのあとに）。</li>
+    <li><b>口コミのお願い：</b>今日の少し先の時刻で確定すると、施術が終わる時刻の2〜3時間後に、お礼と口コミのお願いが届きます（夜21時〜朝9時は翌朝に届きます）。</li>
+    <li><b>毎晩の一覧：</b>毎晩21時ごろ、「まだ日時が決まっていない仮予約」と「明日の予定」が届きます。</li>
+  </ul>
+  <div class="box">うまくいかないところがあれば、何番で、どんな画面になったかを河端に送ってください（画面の写真があると助かります）。</div>
+
+  <h2>確認してほしいこと・決めてほしいこと</h2>
+  <p>テストのついでに、次の5つをお返事ください。</p>
+  <ul class="check">
+    <li><b>時間帯の目安：</b>「早い時間 10〜12時ごろ／中間 12〜15時ごろ／夕方 15〜18時半ごろ／夜間 18時半以降（春江店のみ）」で合っていますか。</li>
+    <li><b>お客様に届く文：</b>確定のご案内、前日のお知らせ、口コミのお願いの言い回しで、直したいところはありますか。</li>
+    <li><b>口コミ用のGoogleのリンク：</b>Googleビジネスプロフィールの「クチコミを依頼」にあるリンクを、福井店・春江店それぞれ送ってください。今は仮で地図のリンクが入っています。</li>
+    <li><b>お知らせを受け取る人：</b>本番では、仮予約の通知と毎晩の一覧を髙間さんだけに届けますか。河端にも届けますか。</li>
+    <li><b>本番に切り替える日：</b>ご都合のよい日を教えてください。</li>
+  </ul>
+
+  <h2>LINEに飛ぶURL</h2>
+  <p>インスタグラムやホームページ、ホットペッパーなどに貼るのは、一番上のURLがおすすめです。</p>
+  <div class="url"><b>LINEの友だち追加<span class="rec">おすすめ</span></b>
+    <a href="https://line.me/R/ti/p/%40ufu3935c">https://line.me/R/ti/p/%40ufu3935c</a><br>
+    <button class="copy" data-url="https://line.me/R/ti/p/%40ufu3935c">URLをコピー</button>
+    <p>エルトラストのLINEが開き、友だち追加できます。すでに友だちの方はトーク画面が開きます。今日から使えます。</p></div>
+  <div class="url"><b>無料 体タイプ診断から入ってもらう</b>
+    <a href="https://s-college.github.io/ltrust-shindan/">https://s-college.github.io/ltrust-shindan/</a><br>
+    <button class="copy" data-url="https://s-college.github.io/ltrust-shindan/">URLをコピー</button>
+    <p>診断のあと、結果をLINEで受け取る流れでエルトラストのLINEに進みます（本番に切り替えてから使ってください）。</p></div>
+  <div class="url"><b>仮予約フォームを直接開く</b>
+    <a href="https://s-college.github.io/ltrust-shindan/booking.html">https://s-college.github.io/ltrust-shindan/booking.html</a><br>
+    <button class="copy" data-url="https://s-college.github.io/ltrust-shindan/booking.html">URLをコピー</button>
+    <p>仮予約の入力画面が開きます（本番に切り替えてから使ってください）。</p></div>
+  <p class="note">スマホの場合、アプリ「LINE公式アカウント」のホーム →「友だちを増やす」からも、同じアカウントに飛ぶURLやQRコードを出せます。どれを使っても同じエルトラストのLINEにつながります。</p>
+
+  <h2>本番に切り替えると変わること</h2>
+  <p>切り替えた瞬間から、友だち全員が新しいメニューと仮予約を使えるようになります。切り替えの作業は河端が行います。</p>
+  <table>
+    <tr><th>お客様</th><td>トークの下に新しいメニュー（福井店・春江店）が出る。診断、仮予約、アクセス、口コミが使える</td></tr>
+    <tr><th>髙間さん</th><td>仮予約が入るたびにLINEで通知が届く。日時が決まったら通知のリンクから「確定」を押すだけ</td></tr>
+    <tr><th>自動で届くもの</th><td>確定のご案内、前日のお知らせ、口コミのお願い、毎晩の一覧</td></tr>
+    <tr><th>カレンダー</th><td>確定した予約だけ、店舗別のGoogleカレンダーに入る（タイムツリーにも表示できる）</td></tr>
+  </table>
+  <p><b>切り替えの前に河端が整えること</b></p>
+  <ul>
+    <li>新しく友だちになった方へのあいさつ文を、新しいメニューに合わせて差し替える（文案はお見せしてから）</li>
+    <li>今ある自動応答（「メニュー」と送ると返るものなど）と、新しい仕組みがぶつからないか確かめる</li>
+    <li>口コミ用のGoogleのリンクに差し替える</li>
+    <li>LINEで送れる数には月ごとの上限があるため、予約の件数を見て、必要なら料金プランをご相談する</li>
+  </ul>
+  <p class="note">切り替えたあとも、不具合があれば河端のLINEに自動でお知らせが届くようになっています。</p>
+
+  <footer>美容カイロのお店 Ltrust（エルトラスト）</footer>
+</div>
+<script>
+document.querySelectorAll('.copy').forEach(b => b.onclick = async () => {
+  try { await navigator.clipboard.writeText(b.dataset.url); b.textContent = 'コピーしました'; }
+  catch (e) { b.textContent = 'URLを長押ししてコピーしてください'; }
+});
+</script>
+</body>
+</html>
